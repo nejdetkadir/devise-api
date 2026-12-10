@@ -21,6 +21,7 @@ Internal documentation for contributors and AI coding agents. These documents de
 |----------|----------|
 | [analysis/security-review.md](analysis/security-review.md) | Security posture review: findings ranked by severity, with remediation notes |
 | [analysis/known-issues.md](analysis/known-issues.md) | Code-quality findings: bugs, dead code, inconsistencies, doc drift |
+| [roadmap.md](roadmap.md) | Agreed 1.0 plan: decisions, verified findings (bugs, compat matrix, dependent usage, competitors), ordered work items |
 
 ## Ground rules for AI-driven development in this repo
 
