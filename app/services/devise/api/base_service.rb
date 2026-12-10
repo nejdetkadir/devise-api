@@ -2,15 +2,14 @@
 
 require 'dry/monads/all'
 require 'dry-initializer'
-require 'dry-types'
-
-module Types
-  include Dry.Types()
-end
 
 module Devise
   module Api
     class BaseService
+      # Constant lookup walks a class's ancestors, so services inheriting BaseService (including host-app
+      # services in other namespaces) can keep writing `Types::Hash` without a global ::Types constant.
+      Types = Devise::Api::Types
+
       extend Dry::Initializer
 
       include Dry::Monads

@@ -3,6 +3,7 @@
 require 'devise'
 require 'active_support/concern'
 require_relative 'api/configuration'
+require_relative 'api/types'
 require_relative 'api/version'
 require_relative 'api/controllers/helpers'
 require_relative 'api/responses/error_response'
