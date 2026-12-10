@@ -26,6 +26,11 @@ module Devise
         setting :extra_fields, default: [], reader: true
       end
 
+      # Shapes the `resource_owner` object in sign in / sign up / refresh / info responses:
+      # ->(resource_owner, request) { { id: resource_owner.id, roles: resource_owner.roles.pluck(:name) } }.
+      # nil (default) renders id, email, created_at, updated_at plus sign_up.extra_fields.
+      setting :resource_owner_serializer, default: nil, reader: true
+
       setting :authorization, reader: true do
         setting :key, default: 'Authorization', reader: true
         setting :scheme, default: 'Bearer', reader: true

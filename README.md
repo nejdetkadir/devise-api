@@ -297,6 +297,9 @@ Devise.setup do |config|
     api.refresh_token.generator = ->(_resource_owner) { Devise.friendly_token(60) }
     api.refresh_token.rotation_enabled = true # revoke the presented refresh token on refresh; replay revokes the family
 
+    # Responses
+    api.resource_owner_serializer = nil # ->(resource_owner, request) { {...} } shapes `resource_owner`
+
     # Sign up
     api.sign_up.enabled = true
     api.sign_up.extra_fields = [] # e.g. %i[first_name last_name] — writable at sign-up AND echoed in responses
@@ -379,24 +382,29 @@ end
 
 Clients can send attributes flat (`{ "email": …, "username": … }`) or nested (`{ "user": { … } }`). `api.sign_up.extra_fields` also permits fields **and** echoes them in `resource_owner` responses.
 
-### Override the responses
-
-Prepend a decorator module to `TokenResponse` or `ErrorResponse`:
+### Shape the resource owner in responses
 
 ```ruby
-# app/lib/devise/api/responses/token_response_decorator.rb
-module Devise::Api::Responses::TokenResponseDecorator
-  def body
-    default_body.merge({ roles: resource_owner.roles })
-  end
-end
+api.resource_owner_serializer = lambda { |user, _request|
+  { id: user.id, email: user.email, roles: user.roles.pluck(:name) }
+}
 ```
 
-```ruby
-# config/initializers/devise.rb
-require 'devise/api/responses/token_response_decorator'
+Used for `resource_owner` in sign in / sign up / refresh responses and as the `info` body. The default renders `id`, `email`, `created_at`, `updated_at` plus `sign_up.extra_fields`.
 
-Devise::Api::Responses::TokenResponse.prepend Devise::Api::Responses::TokenResponseDecorator
+For deeper changes (other keys, error bodies), prepend a decorator to `Devise::Api::Responses::TokenResponse` or `ErrorResponse` (`body`, `default_body`, `default_resource_owner`, `status`) from an initializer:
+
+```ruby
+# config/initializers/devise_api.rb
+module TokenResponseWithServerTime
+  def default_body
+    super.merge(server_time: Time.current)
+  end
+end
+
+Rails.application.config.to_prepare do
+  Devise::Api::Responses::TokenResponse.prepend(TokenResponseWithServerTime)
+end
 ```
 
 ### Swap the base classes

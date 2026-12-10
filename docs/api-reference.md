@@ -31,7 +31,7 @@ Built by `Devise::Api::Responses::TokenResponse` (`lib/devise/api/responses/toke
 ```
 
 - `refresh_token` is omitted (`compact`) when `refresh_token.enabled` is `false`.
-- `resource_owner` contains `id, email, created_at, updated_at` plus any configured `sign_up.extra_fields`.
+- `resource_owner` contains `id, email, created_at, updated_at` plus any configured `sign_up.extra_fields` — or whatever `resource_owner_serializer` returns.
 - `sign_up` on a confirmable model additionally merges `"confirmable": { "confirmed": <bool>, "message": "<signed_up_but_unconfirmed locale, when unconfirmed>" }`.
 - When the new owner is **not active for authentication** (e.g. unconfirmed with `allow_unconfirmed_access_for = 0`, Devise's default) and `require_active_resource_owner` is on (default), `sign_up` returns `201` with only `resource_owner` and `confirmable` — no `token`/`refresh_token`/`expires_in`/`token_type`. No token row is created and trackable is not updated; `after_successful_sign_up` receives `nil` as the token.
 

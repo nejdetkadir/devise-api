@@ -26,9 +26,9 @@ The `:tokens` key is read by `Mapper#devise_api` (`lib/devise/api/rails/routes.r
 
 The custom controller should subclass `Devise::Api::TokensController` (the dummy app's `spec/dummy/app/controllers/devise/api/customized_tokens_controller.rb` is the reference example).
 
-## 3. Response decorators
+## 3. Response shaping
 
-Response classes are plain Ruby — `prepend` a module to reshape payloads:
+Most apps only need `api.resource_owner_serializer` (see [configuration.md](configuration.md)). For anything else, response classes are plain Ruby — `prepend` a module (inside `config.to_prepare`, no manual `require` needed):
 
 ```ruby
 module Devise::Api::Responses::TokenResponseDecorator
