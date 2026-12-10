@@ -20,6 +20,10 @@ bundle exec rubocop --config .rubocop.yml --parallel   # exactly what CI runs
 
 Style highlights (`.rubocop.yml`): target Ruby 3.1, single quotes, 120-char lines, `Style/Documentation` off, method/ABC limits at 30. The codebase currently has no `rubocop:disable` comments — prefer refactoring (extracted helpers, constants) over adding them.
 
+## Documentation
+
+User docs follow Diátaxis under `docs/` (`tutorials/`, `how-to/`, reference pages, explanation pages; index in `docs/README.md`). Agent/contributor rules live in `AGENTS.md` (`CLAUDE.md` imports it). `llms.txt` is the hand-written index for LLM tools; `llms-full.txt` is generated — run `ruby script/llms_full.rb > llms-full.txt` after editing README or any doc it includes. `spec/docs/documentation_spec.rb` fails CI when `llms-full.txt` is stale, a relative Markdown link is broken, or `llms.txt` lists a missing file.
+
 ## Repo conventions
 
 - Every Ruby file starts with `# frozen_string_literal: true`.

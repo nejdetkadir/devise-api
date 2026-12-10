@@ -70,6 +70,7 @@ Note the traits work by **backdating `created_at`** because all expiry math deri
 | Opt-in Warden strategy (`authenticate_user!`/`current_user` via dummy `DeviseHelpersController`; no session, no trackable, scope/expiry/inactive) | `spec/requests/warden_strategy_spec.rb` | ✅ |
 | JSON password reset / confirmation (routes per module, paranoid, session revocation, unlock, Devise `sign_in_after_reset_password`, gate) | `spec/requests/account_endpoints_spec.rb` | ✅ |
 | Personal access tokens (issue, expiry/never, no refresh, revoke, `last_used_at` throttling, pruning) | `spec/requests/personal_access_tokens_spec.rb` | ✅ |
+| Documentation guards (`llms-full.txt` freshness, relative links, `llms.txt` targets) | `spec/docs/documentation_spec.rb` | ✅ |
 | Token pruning (`prune!`, rake task) | `spec/devise/api/token_pruning_spec.rb` | ✅ |
 | `create_devise_api_token!` (model API) and `Devise::Api::TestHelpers` | `spec/devise/api/models_api_spec.rb`, `spec/devise/api/test_helpers_spec.rb` | ✅ |
 | Devise parameter sanitizer (`permit(:sign_up, ...)` via dummy `ApplicationController`, nested params) | `spec/requests/parameter_sanitizer_spec.rb` | ✅ |

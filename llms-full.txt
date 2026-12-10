@@ -1,0 +1,2038 @@
+# devise-api — full documentation
+
+> Token-based API authentication for Devise (Rails engine gem): opaque access + refresh tokens stored as SHA-256 digests, refresh rotation with reuse detection, opt-in Warden integration, personal access tokens.
+
+Generated from the repository by script/llms_full.rb — do not edit by hand. Source: https://github.com/nejdetkadir/devise-api
+
+---
+
+<!-- source: README.md -->
+
+# devise-api
+
+Token-based API authentication for [Devise](https://github.com/heartcombo/devise). Opaque access + refresh tokens, one `devise :api` module, and (opt-in) the familiar `authenticate_user!` / `current_user`.
+
+[![Gem Version](https://badge.fury.io/rb/devise-api.svg)](https://badge.fury.io/rb/devise-api)
+![test](https://github.com/nejdetkadir/devise-api/actions/workflows/test.yml/badge.svg?branch=main)
+![rubocop](https://github.com/nejdetkadir/devise-api/actions/workflows/rubocop.yml/badge.svg?branch=main)
+[![Ruby Style Guide](https://img.shields.io/badge/code_style-rubocop-brightgreen.svg)](https://github.com/rubocop/rubocop)
+![Ruby Version](https://img.shields.io/badge/ruby_version->=_3.1-blue.svg)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+`devise-api` is a Rails engine that plugs into Devise's own extension mechanism. Add `:api` to your Devise model and you get sign-up, sign-in, token refresh, revocation, and an authenticated info endpoint — plus controller helpers (`authenticate_devise_api_token!`, `current_devise_api_user`) for protecting the rest of your API.
+
+**Highlights**
+
+- 🔑 **Opaque access + refresh tokens** stored in your database — revocable at any time, no JWT invalidation headaches
+- 🔁 **Refresh token rotation** with reuse detection (a replayed rotated token revokes the whole token family)
+- 🧩 **Plays well with Devise modules** — `lockable`, `confirmable`, `trackable` are detected and honored automatically
+- ⚙️ **Fully configurable** — token TTLs and generators, paranoid mode, header/params extraction, per-action callbacks, and swappable base classes for the token model and controller
+- 🧱 **Service objects built on dry-monads** — every endpoint delegates to a composable, overridable service
+- 📚 **Documented for humans and AI agents** — [`docs/`](docs/README.md) holds contractual architecture, API, and configuration references
+
+## Table of contents
+
+- [How it works](#how-it-works)
+- [Requirements](#requirements)
+- [Quick start](#quick-start)
+- [Endpoints](#endpoints)
+- [Protecting your own endpoints](#protecting-your-own-endpoints)
+- [Response payloads](#response-payloads)
+- [Configuration](#configuration)
+- [Housekeeping](#housekeeping)
+- [Security checklist](#security-checklist)
+- [Devise module compatibility](#devise-module-compatibility)
+- [Customization](#customization)
+- [Documentation](#documentation)
+- [Development](#development)
+- [Contributing](#contributing)
+- [License](#license)
+
+## How it works
+
+A client signs in once, then uses a short-lived access token per request and a longer-lived refresh token to get new access tokens without re-sending credentials:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Client
+    participant API as Your Rails API
+    participant DB as devise_api_tokens
+
+    Client->>API: POST /users/tokens/sign_in (email + password)
+    API->>DB: create token pair
+    API-->>Client: 200 { token, refresh_token, expires_in, resource_owner }
+
+    loop While access token is valid
+        Client->>API: GET /your/endpoints (Authorization: Bearer <access token>)
+        API-->>Client: 200 your data
+    end
+
+    Client->>API: GET /your/endpoints (expired access token)
+    API-->>Client: 401 { "error": "expired_token" }
+
+    Client->>API: POST /users/tokens/refresh (Authorization: Bearer <refresh token>)
+    API->>DB: mint new pair (rotation: revoke presented token)
+    API-->>Client: 200 { token, refresh_token, ... }
+
+    Client->>API: POST /users/tokens/revoke (Authorization: Bearer <access token>)
+    API->>DB: mark revoked
+    API-->>Client: 204 No Content
+```
+
+Tokens are opaque random strings (`Devise.friendly_token` by default), stored as SHA-256 digests in a `devise_api_tokens` table with a polymorphic `resource_owner`, so one table serves any number of Devise scopes (`User`, `Customer`, …). A token is **active** only while it is neither expired nor revoked:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Active: sign_up / sign_in / refresh
+    Active --> Expired: access_token.expires_in elapses
+    Active --> Revoked: POST /tokens/revoke
+    Active --> Revoked: rotation on refresh
+    Expired --> [*]: refresh (mints a new pair)
+    Revoked --> [*]
+    note right of Revoked
+        Reuse detection: presenting a rotated
+        refresh token again revokes the
+        entire token family
+    end note
+```
+
+For the full component map and request lifecycle diagrams, see [docs/architecture.md](docs/architecture.md).
+
+## Requirements
+
+| Dependency | Version |
+|---|---|
+| Ruby | >= 3.1 |
+| Rails | >= 7.0 |
+| Devise | >= 4.8 (use Devise 5 on Rails 8) |
+
+Every supported Rails line (7.0, 7.1, 7.2, 8.0, 8.1) runs the full test suite in CI.
+
+## Quick start
+
+> New to devise-api? The [Getting started tutorial](docs/tutorials/getting-started.md) walks through a complete API, including tests.
+
+
+**1. Install the gem**
+
+```bash
+bundle add devise-api
+```
+
+Or track `main` from your Gemfile:
+
+```ruby
+gem 'devise-api', github: 'nejdetkadir/devise-api', branch: 'main'
+```
+
+**2. Generate the migration and locales**
+
+```bash
+rails generate devise_api:install
+rails db:migrate
+```
+
+This copies a migration for the `devise_api_tokens` table and the locale file `config/locales/devise_api.en.yml` into your app.
+
+**3. Add the `:api` module to your Devise model**
+
+```ruby
+class User < ApplicationRecord
+  devise :database_authenticatable,
+         :registerable,
+         :recoverable,
+         :rememberable,
+         :validatable,
+         :api # <--- add this
+end
+```
+
+That's it — your existing `devise_for :users` in `config/routes.rb` now draws the token endpoints automatically.
+
+**4. Try it**
+
+```bash
+curl -X POST http://localhost:3000/users/tokens/sign_in \
+  -H 'Content-Type: application/json' \
+  -d '{ "email": "test@example.com", "password": "123456" }'
+```
+
+```json
+{
+  "token": "ACCESS_TOKEN",
+  "refresh_token": "REFRESH_TOKEN",
+  "expires_in": 3600,
+  "token_type": "Bearer",
+  "resource_owner": { "id": 1, "email": "test@example.com", "created_at": "...", "updated_at": "..." }
+}
+```
+
+Upgrading from 0.x? Follow [UPGRADING.md](UPGRADING.md).
+
+## Endpoints
+
+Drawn under `/<scope>/tokens` for every Devise scope whose model includes `:api` (examples use `devise_for :users`):
+
+| Verb | Path | Purpose | Auth |
+|---|---|---|---|
+| `POST` | `/users/tokens/sign_up` | Register and get a token pair | — |
+| `POST` | `/users/tokens/sign_in` | Authenticate and get a token pair | — |
+| `POST` | `/users/tokens/refresh` | Exchange a refresh token for a new pair | refresh token |
+| `POST` | `/users/tokens/revoke` | Revoke the presented token | access token |
+| `GET` | `/users/tokens/info` | Current resource owner details | access token |
+
+All tokens — including the refresh token for `/refresh` — travel in the same slot: the `Authorization: Bearer <token>` header (default), or an `access_token` param when `authorization.location` is `:params`/`:both` (see [Configuration](#configuration)).
+
+```bash
+# Sign up
+curl -X POST http://localhost:3000/users/tokens/sign_up \
+  -H 'Content-Type: application/json' \
+  -d '{ "email": "test@example.com", "password": "123456" }'
+
+# Refresh (note: the REFRESH token goes in the Authorization header)
+curl -X POST http://localhost:3000/users/tokens/refresh \
+  -H 'Authorization: Bearer REFRESH_TOKEN'
+
+# Revoke
+curl -X POST http://localhost:3000/users/tokens/revoke \
+  -H 'Authorization: Bearer ACCESS_TOKEN'
+
+# Info
+curl http://localhost:3000/users/tokens/info \
+  -H 'Authorization: Bearer ACCESS_TOKEN'
+```
+
+Route paths and the controller are customizable through the standard `devise_for` options:
+
+```ruby
+# config/routes.rb
+Rails.application.routes.draw do
+  devise_for :customers, controllers: { tokens: 'customers/api/tokens' }
+end
+```
+
+### Password reset & confirmation over JSON (opt-in)
+
+For `:recoverable` / `:confirmable` models, enable JSON endpoints next to the token endpoints:
+
+```ruby
+api.password_reset.enabled = true
+api.confirmation.enabled = true
+```
+
+| Verb | Path | Purpose |
+|---|---|---|
+| `POST` | `/users/tokens/password_reset` | Email reset instructions (`{ "email": … }`) → `202` (always `202` when paranoid) |
+| `PUT` | `/users/tokens/password_reset` | `{ reset_password_token, password, password_confirmation }` → new token pair (`200`), or `204` when Devise's `sign_in_after_reset_password` is off. Revokes the user's existing session tokens |
+| `POST` | `/users/tokens/confirmation` | Resend confirmation instructions → `202` |
+| `PUT` | `/users/tokens/confirmation` | `{ confirmation_token }` → `200` with the resource owner (sign in afterwards, like Devise) |
+
+The emails are Devise's own; for an SPA or mobile app, point the links in `devise/mailer/reset_password_instructions` / `confirmation_instructions` at your frontend (which then calls these endpoints) instead of Devise's HTML routes — e.g. `"#{ENV['FRONTEND_URL']}/reset-password?token=#{@token}"`.
+
+## Protecting your own endpoints
+
+The gem mixes three helpers into **every** controller:
+
+| Helper | Returns |
+|---|---|
+| `authenticate_devise_api_token!(scope = nil)` | Renders a 401 error response unless a valid, unexpired, unrevoked access token is presented **and its owner is active for authentication** (not locked/unconfirmed). Pass a Devise scope (`:user`) or model class to accept only that model's tokens |
+| `current_devise_api_token` | The active `Devise::Api::Token` (or `nil`) |
+| `current_devise_api_user` | The token's resource owner (or `nil`) — works for any scope, despite the name |
+
+### Use Devise's own helpers (`authenticate_user!`, `current_user`)
+
+Turn on the Warden strategy and Devise's helpers — and everything built on them (Pundit, PaperTrail's `user_for_paper_trail`, `user_signed_in?`) — accept access tokens:
+
+```ruby
+api.warden_strategy = true
+```
+
+```ruby
+class Api::V1::OrdersController < ApplicationController
+  before_action :authenticate_user!
+
+  def index
+    render json: current_user.orders
+  end
+end
+```
+
+The strategy never writes the user into the session, does not count API requests as trackable sign-ins, and applies the same checks as `authenticate_devise_api_token!` (scope, expiry, revocation, active owner). Failures go through Devise's failure app (`401 {"error": "..."}`) instead of devise-api's error payload. It is off by default; web sessions keep working side by side.
+
+With more than one `devise :api` model (e.g. `User` and `AdminUser`), scope the check — `before_action -> { authenticate_devise_api_token!(:admin_user) }` — otherwise any model's token is accepted. The gem's own `/<scope>/tokens/*` endpoints always enforce their scope.
+
+```ruby
+# app/controllers/api/v1/orders_controller.rb
+class Api::V1::OrdersController < ApplicationController
+  skip_before_action :verify_authenticity_token, raise: false
+  before_action :authenticate_devise_api_token!
+
+  def index
+    render json: current_devise_api_user.orders, status: :ok
+  end
+
+  def show
+    order = current_devise_api_token.resource_owner.orders.find(params[:id])
+    render json: order, status: :ok
+  end
+end
+```
+
+### Issue tokens yourself
+
+Seeds, an OmniAuth callback, an admin "log in as" — anything server-side can mint a pair:
+
+```ruby
+token = user.create_devise_api_token!
+token.plaintext_access_token  # raw values are only available right now (they are stored hashed)
+token.plaintext_refresh_token
+```
+
+### Personal access tokens
+
+Long-lived, named tokens for scripts, CLIs and integrations — no refresh token, optional expiry, individually revocable:
+
+```ruby
+token = current_user.create_devise_api_personal_token!(name: 'CI deploys', expires_in: 90.days) # nil = never expires
+token.plaintext_access_token # show it once — it is stored hashed
+
+current_user.access_tokens.personal  # list (name, created_at, last_used_at, expires_in)
+token.revoke!
+```
+
+They authenticate exactly like access tokens (same header, scope, revocation and active-owner checks); `current_devise_api_token.personal?` tells them apart if an endpoint should only accept session tokens. `last_used_at` is updated at most every 5 minutes. Pruning never removes non-expiring personal tokens.
+
+### Testing your API
+
+```ruby
+# spec/rails_helper.rb
+require 'devise/api/test_helpers'
+RSpec.configure { |config| config.include Devise::Api::TestHelpers, type: :request }
+
+# spec/requests/orders_spec.rb
+get '/api/v1/orders', headers: devise_api_auth_headers(user)
+```
+
+`devise_api_auth_headers(user)` issues a token and returns the `Authorization` header (honoring your configured header name and scheme). Pass `token:` to reuse one from `create_devise_api_token!`, and `token_type: :refresh_token` for refresh requests. For Minitest, `include Devise::Api::TestHelpers` in `ActionDispatch::IntegrationTest`.
+
+## Response payloads
+
+**Success** (`sign_in` 200, `sign_up` 201, `refresh` 200):
+
+```json
+{
+  "token": "...",
+  "refresh_token": "...",
+  "expires_in": 3600,
+  "token_type": "Bearer",
+  "resource_owner": { "id": 1, "email": "...", "created_at": "...", "updated_at": "..." }
+}
+```
+
+`info` returns just the `resource_owner` object; `revoke` returns `204 No Content`.
+
+**Errors** are consistent JSON with a symbolic type and human-readable descriptions (translated via i18n):
+
+```json
+{
+  "error": "expired_token",
+  "error_description": ["Token has expired"]
+}
+```
+
+Common error types: `invalid_authentication` (401), `invalid_token` (401), `inactive_resource_owner` (401), `token_issuance_denied` (401), `password_reset_error` (422), `confirmation_error` (422), `expired_token` (401), `revoked_token` (401), `expired_refresh_token` (401), `invalid_refresh_token` (400), `sign_up_disabled` (400), `resource_owner_create_error` (422). The complete catalog — every type, status, and trigger — lives in [docs/api-reference.md](docs/api-reference.md).
+
+## Configuration
+
+Everything is configured on a single global inside `Devise.setup`. All values shown are the defaults:
+
+```ruby
+# config/initializers/devise.rb
+Devise.setup do |config|
+  config.api.configure do |api|
+    # Access token
+    api.access_token.expires_in = 1.hour
+    api.access_token.expires_in_infinite = ->(_resource_owner) { false }
+    api.access_token.generator = ->(_resource_owner) { Devise.friendly_token(60) }
+
+    # Refresh token
+    api.refresh_token.enabled = true
+    api.refresh_token.expires_in = 1.week
+    api.refresh_token.expires_in_infinite = ->(_resource_owner) { false }
+    api.refresh_token.generator = ->(_resource_owner) { Devise.friendly_token(60) }
+    api.refresh_token.rotation_enabled = true # revoke the presented refresh token on refresh; replay revokes the family
+
+    # Responses
+    api.resource_owner_serializer = nil # ->(resource_owner, request) { {...} } shapes `resource_owner`
+
+    # JSON account endpoints (:recoverable / :confirmable models)
+    api.password_reset.enabled = false
+    api.confirmation.enabled = false
+
+    # Sign up
+    api.sign_up.enabled = true
+    api.sign_up.extra_fields = [] # e.g. %i[first_name last_name] — writable at sign-up AND echoed in responses
+                                  # (to only permit, use devise_parameter_sanitizer — see Customization)
+
+    # Error responses
+    api.error_response.verbose_account_state = true # false hides lockable/confirmable details from errors
+    api.paranoid = false # true makes unknown accounts indistinguishable from wrong passwords
+    api.hash_tokens = true # store SHA-256 digests; raw tokens are only returned once, at issuance
+    api.require_active_resource_owner = true # only issue/accept tokens for owners Devise considers active
+    api.authorize_token_issuance = ->(resource_owner, action, request) { true } # veto sign in/up/refresh (e.g. 2FA)
+
+    # Token extraction
+    api.authorization.key = 'Authorization'
+    api.authorization.scheme = 'Bearer'
+    api.authorization.location = :header # :header, :params, or :both (params win) — params leak into logs
+    api.authorization.params_key = 'access_token'
+
+    # Devise integration
+    api.warden_strategy = false # true: authenticate_user! / current_user accept access tokens
+
+    # Base classes (string names, constantized lazily — point at your own subclasses)
+    api.base_token_model = 'Devise::Api::Token'
+    api.base_controller = '::DeviseController'
+
+    # Lifecycle hooks (all default to no-ops)
+    api.before_sign_in  = ->(params, request, resource_class) {}
+    api.before_sign_up  = ->(params, request, resource_class) {}
+    api.before_refresh  = ->(token, request) {}
+    api.before_revoke   = ->(token, request) {}
+    api.after_successful_sign_in = ->(resource_owner, token, request) {}
+    api.after_successful_sign_up = ->(resource_owner, token, request) {}
+    api.after_successful_refresh = ->(resource_owner, token, request) {}
+    api.after_successful_revoke  = ->(resource_owner, token, request) {}
+  end
+end
+```
+
+Most settings are read at use time, so changing them takes effect immediately (handy in tests). The exceptions are read once: `base_controller` (when `TokensController` loads), `base_token_model` (when the models load) and `password_reset.enabled` / `confirmation.enabled` (when routes are drawn) — set those in the initializer. The full reference with types, defaults, and exactly which code consumes each setting is in [docs/configuration.md](docs/configuration.md).
+
+## Housekeeping
+
+Expired and revoked token rows stay in `devise_api_tokens` until you prune them. Schedule this (daily is plenty):
+
+```bash
+bin/rails devise_api:tokens:prune   # or Devise::Api::Token.prune! from a job
+```
+
+It only deletes rows whose access **and** refresh tokens have both expired (revoked rows are kept that long for refresh-token reuse detection) and never touches owners with infinite lifetimes.
+
+## Security checklist
+
+Recommended production settings and guardrails:
+
+- ✅ **Tokens travel in the `Authorization` header only** (default `authorization.location = :header`). Only switch to `:params`/`:both` if a client truly cannot send headers: URLs leak into server logs, browser history, and `Referer` headers.
+- ✅ **Refresh token rotation is on** (default `refresh_token.rotation_enabled = true`). Each refresh revokes the presented refresh token, and replaying a rotated token revokes the entire token family (reuse detection).
+- ✅ **Enable paranoid mode** (`api.paranoid = true`) to prevent account enumeration — unknown emails and wrong passwords return the same generic `invalid_authentication` error.
+- ✅ **Rate limit the token endpoints.** The gem does not throttle `sign_in`/`sign_up`/`refresh`; put [rack-attack](https://github.com/rack/rack-attack) or an equivalent in front of them. Devise `lockable` only slows per-account brute force.
+- ⚠️ **Audit `sign_up.extra_fields`.** Every listed field is mass-assignable at sign-up **and** echoed in every token/info response — never list privileged fields like `:role` or `:admin`.
+- ✅ **Tokens are hashed at rest** (`api.hash_tokens`, default on): the database only holds SHA-256 digests, so a leaked backup or SQL log does not hand out live sessions. Raw tokens exist only in the issuing response. Token params are also filtered from request logs and `#inspect`.
+
+The full threat-model review is in [docs/analysis/security-review.md](docs/analysis/security-review.md).
+
+## Devise module compatibility
+
+`devise-api` feature-detects the other modules on your model and adapts:
+
+| Module | Behavior |
+|---|---|
+| `trackable` | `sign_in`/`sign_up` update the tracked fields (sign-in count, IPs, timestamps) |
+| `lockable` | Failed sign-ins increment `failed_attempts`; lock state is reported in the error payload (unless paranoid/quiet); a successful sign-in resets the counter. Once locked, existing tokens stop working (`inactive_resource_owner`) and cannot be refreshed |
+| `confirmable` | Sign-up of a user who is not yet active (unconfirmed, outside `allow_unconfirmed_access_for`) returns `201` with the resource owner and a `confirmable` notice but **no tokens**; they sign in once confirmed. Within `allow_unconfirmed_access_for`, sign-up returns tokens as usual |
+
+Any other `active_for_authentication?` override on your model (e.g. a `suspended?` flag) is honored the same way. Set `api.require_active_resource_owner = false` to restore the pre-1.0 behavior.
+
+## Customization
+
+### Permit extra sign-up / sign-in attributes
+
+Use Devise's standard parameter sanitizer — the token endpoints honor it:
+
+```ruby
+class ApplicationController < ActionController::API
+  before_action :configure_permitted_parameters, if: :devise_controller?
+
+  protected
+
+  def configure_permitted_parameters
+    devise_parameter_sanitizer.permit(:sign_up, keys: %i[username first_name])
+  end
+end
+```
+
+Clients can send attributes flat (`{ "email": …, "username": … }`) or nested (`{ "user": { … } }`). `api.sign_up.extra_fields` also permits fields **and** echoes them in `resource_owner` responses.
+
+### Shape the resource owner in responses
+
+```ruby
+api.resource_owner_serializer = lambda { |user, _request|
+  { id: user.id, email: user.email, roles: user.roles.pluck(:name) }
+}
+```
+
+Used for `resource_owner` in sign in / sign up / refresh responses and as the `info` body. The default renders `id`, `email`, `created_at`, `updated_at` plus `sign_up.extra_fields`.
+
+For deeper changes (other keys, error bodies), prepend a decorator to `Devise::Api::Responses::TokenResponse` or `ErrorResponse` (`body`, `default_body`, `default_resource_owner`, `status`) from an initializer:
+
+```ruby
+# config/initializers/devise_api.rb
+module TokenResponseWithServerTime
+  def default_body
+    super.merge(server_time: Time.current)
+  end
+end
+
+Rails.application.config.to_prepare do
+  Devise::Api::Responses::TokenResponse.prepend(TokenResponseWithServerTime)
+end
+```
+
+### Swap the base classes
+
+`base_token_model` and `base_controller` are stored as class *names* and resolved lazily, so you can subclass without load-order problems:
+
+```ruby
+# app/models/api_token.rb
+class ApiToken < Devise::Api::Token
+  belongs_to :organization, optional: true
+end
+```
+
+```ruby
+# config/initializers/devise.rb
+Devise.setup do |config|
+  config.api.configure do |api|
+    api.base_token_model = 'ApiToken'
+    api.base_controller = 'Api::BaseController'
+  end
+end
+```
+
+### Hook into the lifecycle
+
+The `before_*` / `after_successful_*` callbacks (see [Configuration](#configuration)) are handy for audit logging, analytics, or sending welcome emails:
+
+```ruby
+api.after_successful_sign_up = lambda { |resource_owner, _token, _request|
+  WelcomeMailer.with(user: resource_owner).welcome.deliver_later
+}
+```
+
+`before_*` return values are ignored — raise, or use a `before_action` in a subclassed controller, if you need to halt a request.
+
+### Gate token issuance (second factor, custom account state)
+
+`api.authorize_token_issuance` runs right before a token is issued — after the password check on `sign_in`, on `refresh`, and on `sign_up`. Return `true` to issue, `false` to refuse with `token_issuance_denied` (401), or a Symbol to refuse with your own error code:
+
+```ruby
+api.authorize_token_issuance = lambda { |user, action, request|
+  next true unless action == :sign_in && user.otp_required_for_login?
+
+  otp = request.params[:otp_attempt]
+  return :otp_required if otp.blank?
+
+  user.validate_and_consume_otp!(otp) ? true : :invalid_otp
+}
+```
+
+The client gets `{ "error": "otp_required", ... }` (401) and retries with `otp_attempt`. Add `devise.api.error_response.otp_required` to your locales for a custom description. A refused `sign_up` still creates the account but returns no tokens.
+
+### Build your own services
+
+Every endpoint delegates to a service object built on [dry-monads](https://dry-rb.org/gems/dry-monads), [dry-types](https://dry-rb.org/gems/dry-types), and [dry-initializer](https://dry-rb.org/gems/dry-initializer). Inherit from `Devise::Api::BaseService` to compose your own:
+
+```ruby
+# app/services/devise/api/tokens_service/v2/create.rb
+module Devise::Api::TokensService::V2
+  class Create < Devise::Api::BaseService
+    option :params, type: Types::Hash, reader: true
+    option :resource_class, type: Types::Class, reader: true
+
+    def call
+      # ...
+      Success(resource)
+    end
+  end
+end
+```
+
+```ruby
+# app/controllers/api/v1/tokens_controller.rb
+def create
+  result = Devise::Api::TokensService::V2::Create.new(params: params, resource_class: Customer).call
+
+  if result.success?
+    render json: result.success, status: :created
+  else
+    render json: result.failure, status: 422
+  end
+end
+```
+
+Service contracts (inputs, success/failure values, composition) are documented in [docs/services.md](docs/services.md), and all supported customization points in [docs/extending.md](docs/extending.md).
+
+## Documentation
+
+Full documentation lives in [`docs/`](docs/README.md), organized as:
+
+- **Tutorial:** [Getting started](docs/tutorials/getting-started.md) — from `rails new` to a tested, token-protected API.
+- **How-to guides:** [Pundit/`current_user`](docs/how-to/devise-helpers-and-authorization.md), [SPA & mobile clients](docs/how-to/spa-and-mobile-clients.md), [several Devise models](docs/how-to/multiple-devise-models.md), [2FA](docs/how-to/two-factor-authentication.md), [OmniAuth](docs/how-to/omniauth.md), [GraphQL](docs/how-to/graphql.md), [Action Cable](docs/how-to/action-cable.md), [rate limiting](docs/how-to/rate-limiting.md), migrating from [devise_token_auth](docs/how-to/migrate-from-devise-token-auth.md) or [devise-jwt](docs/how-to/migrate-from-devise-jwt.md).
+- **Reference:** [API & error catalog](docs/api-reference.md), [configuration](docs/configuration.md), [data model](docs/data-model.md), [services](docs/services.md), [extension points](docs/extending.md).
+- **Explanation:** [architecture](docs/architecture.md), [security review](docs/analysis/security-review.md).
+
+Using an AI coding assistant? Point it at [`llms.txt`](llms.txt) / [`llms-full.txt`](llms-full.txt) (the whole documentation in one file). Contributing with one? It should read [AGENTS.md](AGENTS.md).
+
+## Development
+
+```bash
+bin/setup                # install dependencies
+bundle exec rake         # what CI runs: RSpec + RuboCop
+bundle exec rake rspec   # tests only
+bin/console              # interactive prompt
+```
+
+Tests run against the dummy Rails app in `spec/dummy`. To install the gem locally run `bundle exec rake install`; to release, bump `version.rb` and run `bundle exec rake release`.
+
+## Contributing
+
+Bug reports and pull requests are welcome on [GitHub](https://github.com/nejdetkadir/devise-api). Please read [docs/README.md](docs/README.md) for the ground rules (docs are contractual — behavior changes must update the matching document) and check the [known-issues backlog](docs/analysis/known-issues.md) before "fixing" surprising code.
+
+This project is intended to be a safe, welcoming space for collaboration; contributors are expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+The gem is available as open source under the terms of the [MIT License](LICENSE).
+
+---
+
+<!-- source: docs/tutorials/getting-started.md -->
+
+# Getting started
+
+Build a JSON API where clients sign up, sign in, call a protected endpoint, refresh their tokens and sign out. About 15 minutes. You need Ruby >= 3.1 and Rails >= 7.0.
+
+## 1. Create the app and install the gems
+
+```bash
+rails new notes_api --api
+cd notes_api
+bundle add devise devise-api
+bin/rails generate devise:install
+bin/rails generate devise User
+```
+
+## 2. Add the `:api` module
+
+```ruby
+# app/models/user.rb
+class User < ApplicationRecord
+  devise :database_authenticatable, :registerable,
+         :recoverable, :rememberable, :validatable,
+         :api
+end
+```
+
+`devise_for :users` (added to `config/routes.rb` by the Devise generator) now also draws the token endpoints:
+
+```bash
+bin/rails routes -g tokens
+#   sign_up_user_tokens POST /users/tokens/sign_up
+#   sign_in_user_tokens POST /users/tokens/sign_in
+#   refresh_user_tokens POST /users/tokens/refresh
+#    revoke_user_tokens POST /users/tokens/revoke
+#      info_user_tokens GET  /users/tokens/info
+```
+
+## 3. Create the tokens table
+
+```bash
+bin/rails generate devise_api:install
+bin/rails db:migrate
+```
+
+The defaults are production-ready: tokens are stored as SHA-256 digests, accepted only in the `Authorization` header, access tokens live 1 hour, refresh tokens 1 week, and every refresh rotates the refresh token. All settings: [configuration reference](../configuration.md).
+
+## 4. Try the flow
+
+```bash
+bin/rails server
+```
+
+```bash
+# Sign up → 201 with a token pair
+curl -s -X POST localhost:3000/users/tokens/sign_up \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"ada@example.com","password":"correct-horse-battery"}'
+# {"token":"<ACCESS>","refresh_token":"<REFRESH>","expires_in":3600,"token_type":"Bearer","resource_owner":{"id":1,...}}
+
+# Who am I?
+curl -s localhost:3000/users/tokens/info -H 'Authorization: Bearer <ACCESS>'
+
+# Refresh → a NEW access token and a NEW refresh token; the old refresh token is now revoked
+curl -s -X POST localhost:3000/users/tokens/refresh -H 'Authorization: Bearer <REFRESH>'
+
+# Sign out → 204
+curl -s -X POST localhost:3000/users/tokens/revoke -H 'Authorization: Bearer <NEW_ACCESS>'
+```
+
+Presenting an already-rotated refresh token again revokes the whole session family — that is the reuse detection protecting you from stolen refresh tokens. Clients must always keep the latest refresh token (see [SPA and mobile clients](../how-to/spa-and-mobile-clients.md)).
+
+## 5. Protect your own endpoints
+
+```bash
+bin/rails generate model Note user:references body:text
+bin/rails db:migrate
+```
+
+```ruby
+# app/models/user.rb
+has_many :notes, dependent: :destroy
+```
+
+```ruby
+# app/controllers/notes_controller.rb
+class NotesController < ApplicationController
+  before_action :authenticate_devise_api_token!
+
+  def index
+    render json: current_devise_api_user.notes
+  end
+
+  def create
+    note = current_devise_api_user.notes.create!(body: params.require(:body))
+    render json: note, status: :created
+  end
+end
+```
+
+```ruby
+# config/routes.rb
+resources :notes, only: %i[index create]
+```
+
+`authenticate_devise_api_token!` answers `401` with a JSON error (`invalid_token`, `expired_token`, `revoked_token` or `inactive_resource_owner`) unless the request carries a valid token. Prefer Devise's own `authenticate_user!` / `current_user`? Turn on `api.warden_strategy` — see [Devise helpers and authorization](../how-to/devise-helpers-and-authorization.md).
+
+## 6. Test it
+
+```ruby
+# spec/rails_helper.rb
+require 'devise/api/test_helpers'
+RSpec.configure { |config| config.include Devise::Api::TestHelpers, type: :request }
+```
+
+```ruby
+# spec/requests/notes_spec.rb
+RSpec.describe 'Notes', type: :request do
+  let(:user) { User.create!(email: 'ada@example.com', password: 'correct-horse-battery') }
+
+  it 'lists my notes' do
+    user.notes.create!(body: 'hello')
+
+    get '/notes', headers: devise_api_auth_headers(user)
+
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.first['body']).to eq 'hello'
+  end
+
+  it 'rejects anonymous requests' do
+    get '/notes'
+
+    expect(response).to have_http_status(:unauthorized)
+  end
+end
+```
+
+## 7. Before going to production
+
+- Schedule `bin/rails devise_api:tokens:prune` (daily) — expired token rows are kept until pruned.
+- Rate-limit the token endpoints: [rate limiting](../how-to/rate-limiting.md).
+- Decide how clients store tokens: [SPA and mobile clients](../how-to/spa-and-mobile-clients.md).
+- Read the [security checklist](../../README.md#security-checklist).
+
+---
+
+<!-- source: docs/how-to/action-cable.md -->
+
+# Action Cable
+
+Browsers cannot set an `Authorization` header on a WebSocket handshake, so clients usually pass the access token as a query parameter of the cable URL and the connection verifies it once, when it opens.
+
+```ruby
+# app/channels/application_cable/connection.rb
+module ApplicationCable
+  class Connection < ActionCable::Connection::Base
+    identified_by :current_user
+
+    def connect
+      self.current_user = find_verified_user
+    end
+
+    private
+
+    def find_verified_user
+      token_model = Devise.api.config.base_token_model.constantize
+      token = token_model.find_by_access_token(request.params[:token])
+      owner = token&.resource_owner
+
+      reject_unauthorized_connection unless token&.active? && owner.is_a?(User) && owner.active_for_authentication?
+      owner
+    end
+  end
+end
+```
+
+```js
+// client
+import { createConsumer } from '@rails/actioncable'
+const consumer = createConsumer(`wss://api.example.com/cable?token=${encodeURIComponent(accessToken)}`)
+```
+
+Check all of these, as the controller helpers do: the token exists (`find_by_access_token` digests the raw value), is not expired or revoked (`active?`), belongs to the expected model, and its owner is active.
+
+Caveats:
+
+- The token is in the cable URL, so keep it out of access logs (filter `/cable?token=` at your proxy) and prefer short access-token lifetimes.
+- A connection is authenticated only when it opens. Revoking or expiring the token later does not close an open socket; disconnect explicitly when you revoke, e.g. `ActionCable.server.remote_connections.where(current_user: user).disconnect` from an `after_successful_revoke` callback.
+
+---
+
+<!-- source: docs/how-to/devise-helpers-and-authorization.md -->
+
+# Use `current_user` with Pundit, PaperTrail & co.
+
+Many gems (and most Rails code) expect Devise's `authenticate_user!` and `current_user`. devise-api gives you two ways to provide them.
+
+## Option A — the Warden strategy (recommended)
+
+```ruby
+# config/initializers/devise.rb
+config.api.configure do |api|
+  api.warden_strategy = true
+end
+```
+
+Devise's helpers for every `devise :api` scope now accept access tokens:
+
+```ruby
+class ApplicationController < ActionController::API
+  before_action :authenticate_user!
+end
+
+class OrdersController < ApplicationController
+  def index
+    render json: current_user.orders
+  end
+end
+```
+
+- **Pundit** calls `pundit_user`, which defaults to `current_user` — nothing else to do.
+- **PaperTrail**'s `user_for_paper_trail` uses `current_user` when it is defined — nothing else to do.
+- `user_signed_in?`, `authenticate_admin!`, etc. work per scope.
+
+The strategy never writes to the session, does not count requests as trackable sign-ins, and applies the same checks as `authenticate_devise_api_token!` (scope, expiry, revocation, active owner). Failures are rendered by Devise's failure app: `401 {"error": "Token has expired"}` (the message is devise-api's, the shape is Devise's). Browser sessions keep working side by side: a request without a token falls through to Devise's usual strategies.
+
+## Option B — keep the devise-api helpers and bridge them
+
+If you prefer devise-api's error payloads (`{"error": "expired_token", "error_description": [...]}`), keep `authenticate_devise_api_token!` and point the gems at `current_devise_api_user`:
+
+```ruby
+class ApplicationController < ActionController::API
+  before_action :authenticate_devise_api_token!
+
+  private
+
+  def pundit_user = current_devise_api_user          # Pundit
+  def user_for_paper_trail = current_devise_api_user&.id # PaperTrail
+end
+```
+
+Avoid overriding `current_user` itself in apps that also have browser sessions — Option A handles both.
+
+## Restricting endpoints to session tokens
+
+Personal access tokens authenticate like any access token. For actions that must only accept an interactive session (e.g. changing the password), check the token kind:
+
+```ruby
+before_action -> { head :forbidden if current_devise_api_token&.personal? }, only: :update_password
+```
+
+---
+
+<!-- source: docs/how-to/graphql.md -->
+
+# GraphQL
+
+With [graphql-ruby](https://graphql-ruby.org), authenticate in the controller and hand the user to the schema through `context`.
+
+```ruby
+# app/controllers/graphql_controller.rb
+class GraphqlController < ApplicationController
+  # Optional authentication: anonymous queries are allowed, resolvers decide
+  def execute
+    result = MyAppSchema.execute(
+      params[:query],
+      variables: params[:variables],
+      operation_name: params[:operationName],
+      context: { current_user: current_devise_api_user, current_token: current_devise_api_token }
+    )
+    render json: result
+  end
+end
+```
+
+`current_devise_api_user` is `nil` for missing, unknown, expired or revoked tokens — it only looks the token up. If you rely on it without calling `authenticate_devise_api_token!`, also reject expired/revoked tokens and inactive owners yourself, or require authentication for the whole endpoint:
+
+```ruby
+before_action :authenticate_devise_api_token!   # every query needs a valid token
+```
+
+With `api.warden_strategy = true`, `current_user` works too (`context: { current_user: current_user }`), and `current_user` returns `nil` instead of raising for anonymous requests.
+
+In resolvers and mutations:
+
+```ruby
+class Mutations::CreateNote < Mutations::BaseMutation
+  argument :body, String
+
+  def resolve(body:)
+    user = context[:current_user] or raise GraphQL::ExecutionError, 'Sign in required'
+    { note: user.notes.create!(body: body) }
+  end
+end
+```
+
+Sign in, sign up and refresh stay on the REST token endpoints — clients call those first and send the access token with every GraphQL request.
+
+---
+
+<!-- source: docs/how-to/migrate-from-devise-jwt.md -->
+
+# Migrate from devise-jwt
+
+[devise-jwt](https://github.com/waiting-for-dev/devise-jwt) issues self-contained JWTs from Devise's sessions controller and checks a revocation strategy on every request. devise-api issues opaque tokens backed by a table and adds refresh tokens. Typical reasons to move: you need refresh tokens, per-session revocation, or simpler sign-out semantics.
+
+## Concepts
+
+| devise-jwt | devise-api |
+|---|---|
+| `devise :jwt_authenticatable, jwt_revocation_strategy: ...` | `devise :api` |
+| Token in the `Authorization` **response header** of `POST /users/sign_in` | Token pair in the JSON **body** of `POST /users/tokens/sign_in` |
+| `config.jwt { expiration_time ... }`, secret key | `api.access_token.expires_in` / `api.refresh_token.expires_in`; no signing secret |
+| Revocation strategies (`JTIMatcher`, `Denylist`, `Allowlist`) | Every token is a row: `POST /users/tokens/revoke` revokes it, `revoke!`/`revoke_family!` server-side |
+| No refresh token (renew by signing in again) | `POST /users/tokens/refresh` with rotation and reuse detection |
+| Warden strategy: `authenticate_user!` / `current_user` | `api.warden_strategy = true` for the same helpers, or `authenticate_devise_api_token!` |
+| Sign out via `DELETE /users/sign_out` (revocation request) | `POST /users/tokens/revoke` |
+
+## Steps
+
+1. Add devise-api and its table:
+   ```bash
+   bundle add devise-api
+   bin/rails generate devise_api:install && bin/rails db:migrate
+   ```
+2. On the model, replace `:jwt_authenticatable, jwt_revocation_strategy: ...` with `:api`.
+3. Set `api.warden_strategy = true` so existing `before_action :authenticate_user!` keeps working.
+4. Update clients: sign in at `/users/tokens/sign_in`, read `token` / `refresh_token` from the body, refresh on `401 expired_token`, sign out with `/users/tokens/revoke` ([SPA and mobile clients](spa-and-mobile-clients.md)).
+5. Remove devise-jwt, its `config.jwt` block and secret, and the revocation storage (denylist table or `jti` column) once no JWTs are in use.
+
+Issued JWTs are not recognized by devise-api, so clients sign in once after the switch; ship the client change with the API change.
+
+---
+
+<!-- source: docs/how-to/migrate-from-devise-token-auth.md -->
+
+# Migrate from devise_token_auth
+
+What changes for your clients and your code when you replace [devise_token_auth](https://github.com/lynndylanhurley/devise_token_auth) with devise-api.
+
+## Concepts
+
+| devise_token_auth | devise-api |
+|---|---|
+| `mount_devise_token_auth_for 'User', at: 'auth'` | `devise_for :users` + `devise :api` on the model |
+| Headers `access-token`, `client`, `uid`, `expiry`, `token-type` | One header: `Authorization: Bearer <token>` |
+| Token changes on every request (optional `change_headers_on_each_request`), batch-request window | Token is stable for its lifetime; a separate refresh token renews it (with rotation + reuse detection) |
+| Tokens in a JSON `tokens` column on `users` (one entry per client/device) | One row per session in `devise_api_tokens`, stored as SHA-256 digests |
+| `POST /auth` (sign up), `POST /auth/sign_in`, `DELETE /auth/sign_out`, `GET /auth/validate_token` | `POST /users/tokens/sign_up`, `POST /users/tokens/sign_in`, `POST /users/tokens/revoke`, `GET /users/tokens/info` |
+| — | `POST /users/tokens/refresh` |
+| `POST /auth/password` (send reset email) | `POST /users/tokens/password_reset` (opt-in: `api.password_reset.enabled`) |
+| `GET /auth/password/edit` redirect + `PUT /auth/password` | `PUT /users/tokens/password_reset` with `reset_password_token`, `password`, `password_confirmation` in the body |
+| `POST /auth/confirmation` (resend) / confirmation link | `POST` / `PUT /users/tokens/confirmation` (opt-in: `api.confirmation.enabled`) |
+| `include DeviseTokenAuth::Concerns::SetUserByToken` + `authenticate_user!` | `api.warden_strategy = true` + `authenticate_user!` / `current_user`, or `authenticate_devise_api_token!` / `current_devise_api_user` |
+
+## Steps
+
+1. Add devise-api, generate its table and add `:api` to the model:
+   ```bash
+   bundle add devise-api
+   bin/rails generate devise_api:install && bin/rails db:migrate
+   ```
+2. Replace `include DeviseTokenAuth::Concerns::User` with `:api` in the `devise` call, and remove `DeviseTokenAuth::Concerns::SetUserByToken` from your controllers.
+3. Replace `mount_devise_token_auth_for` with `devise_for :users` in `config/routes.rb` (keep your other Devise route options).
+4. Keep `authenticate_user!` / `current_user` by setting `api.warden_strategy = true` (see [Devise helpers and authorization](devise-helpers-and-authorization.md)).
+5. Permit extra sign-up attributes with `devise_parameter_sanitizer.permit(:sign_up, keys: [...])`, as before — devise-api honors it.
+6. Update clients: send `Authorization: Bearer`, store the `token` and `refresh_token` from the JSON body instead of reading response headers, and refresh on `401 expired_token` ([SPA and mobile clients](spa-and-mobile-clients.md)). Note that request bodies are flat (`{ "email": …, "password": … }`) or nested under the scope (`{ "user": { … } }`).
+7. Remove devise_token_auth and, once nothing reads them, its columns (`tokens`, and `provider`/`uid` unless you use them for OmniAuth).
+
+Existing devise_token_auth tokens cannot be converted (they are stored hashed), so every client signs in once after the switch. Ship the client update first or alongside the API change.
+
+---
+
+<!-- source: docs/how-to/multiple-devise-models.md -->
+
+# Several Devise models
+
+Every model with `devise :api` gets its own endpoints from its `devise_for` line, and all models share the `devise_api_tokens` table (polymorphic `resource_owner`):
+
+```ruby
+# config/routes.rb
+devise_for :users   # /users/tokens/*
+devise_for :admins  # /admins/tokens/*
+```
+
+## Tokens stay in their scope
+
+- The token endpoints enforce their scope: an `Admin` token is `invalid_token` on `/users/tokens/info`, `invalid_refresh_token` on `/users/tokens/refresh`, and ignored by `/users/tokens/revoke`.
+- **Your** endpoints must say which model they accept — without a scope, `authenticate_devise_api_token!` accepts any `devise :api` model's token:
+
+```ruby
+class Admin::BaseController < ApplicationController
+  before_action -> { authenticate_devise_api_token!(:admin) }   # a Devise scope or a model class
+end
+```
+
+With `api.warden_strategy = true`, Devise's per-scope helpers do the same: `authenticate_admin!`, `current_admin`.
+
+## Different behavior per model
+
+Configuration is global (one `Devise.api.config`), but every proc receives the resource owner, so branch on its class:
+
+```ruby
+config.api.configure do |api|
+  # Only admins with MFA set up may get tokens; users are unaffected
+  api.authorize_token_issuance = ->(owner, _action, _request) { !owner.is_a?(Admin) || owner.mfa_enabled? }
+
+  # Service accounts never expire, everyone else uses access_token.expires_in
+  api.access_token.expires_in_infinite = ->(owner) { owner.is_a?(ServiceAccount) }
+
+  api.after_successful_sign_in = ->(owner, _token, request) { AuditLog.sign_in!(owner, request.remote_ip) }
+end
+```
+
+Lifetimes (`access_token.expires_in`, `refresh_token.expires_in`) are single values shared by all models; per-model session lifetimes are not supported in 1.0 (only `expires_in_infinite` can vary per owner). Personal access tokens take an explicit `expires_in` per token.
+
+## Sign up
+
+Sign up is available only for models that include Devise's `:registerable` module (and while `api.sign_up.enabled` is true). Leave `:registerable` off `Admin` and `/admins/tokens/sign_up` answers `sign_up_disabled`.
+
+---
+
+<!-- source: docs/how-to/omniauth.md -->
+
+# Sign in with OmniAuth (Google, GitHub, …)
+
+OmniAuth runs a browser redirect flow; devise-api only needs to mint tokens at the end of it. Set up the provider with Devise's `:omniauthable` module as described in [Devise's OmniAuth guide](https://github.com/heartcombo/devise/wiki/OmniAuth:-Overview), then issue tokens in the callback.
+
+```ruby
+# app/controllers/users/omniauth_callbacks_controller.rb
+class Users::OmniauthCallbacksController < Devise::OmniauthCallbacksController
+  def google_oauth2
+    user = User.from_omniauth(request.env['omniauth.auth']) # your find-or-create logic
+    return redirect_to("#{frontend_url}/login#error=account", allow_other_host: true) unless user.persisted?
+
+    token = user.create_devise_api_token!
+    # The fragment (#...) never reaches servers or logs; the SPA reads it and clears the URL
+    redirect_to "#{frontend_url}/auth/callback#access_token=#{token.plaintext_access_token}" \
+                "&refresh_token=#{token.plaintext_refresh_token}&expires_in=#{token.expires_in}",
+                allow_other_host: true
+  end
+
+  private
+
+  def frontend_url = ENV.fetch('FRONTEND_URL')
+end
+```
+
+```ruby
+# config/routes.rb
+devise_for :users, controllers: { omniauth_callbacks: 'users/omniauth_callbacks' }
+```
+
+Things to know:
+
+- **API-only apps need a session for the OmniAuth dance** (OmniAuth stores its `state` there). Add the cookie and session middleware back, e.g. `config.middleware.use ActionDispatch::Cookies` and `config.middleware.use ActionDispatch::Session::CookieStore` in `config/application.rb`. devise-api's own endpoints do not use the session.
+- OmniAuth 2 requires the request phase to be a `POST` with CSRF protection (`omniauth-rails_csrf_protection`).
+- `create_devise_api_token!` is trusted server-side issuance: it skips `authorize_token_issuance` and the active-owner check, so check `user.active_for_authentication?` (and any second factor) yourself before calling it.
+- Native mobile apps usually get an ID token from the provider SDK instead of a browser redirect; verify that ID token server-side in your own endpoint and call `create_devise_api_token!` there.
+
+---
+
+<!-- source: docs/how-to/rate-limiting.md -->
+
+# Rate limiting
+
+devise-api does not throttle anything. Devise's `:lockable` slows guessing per account, but not credential stuffing across many accounts, sign-up spam, or refresh abuse. Put limits on the token endpoints.
+
+## Rails' built-in `rate_limit` (Rails >= 7.2)
+
+Subclass the token controller and route your scope to it:
+
+```ruby
+# app/controllers/users/tokens_controller.rb
+class Users::TokensController < Devise::Api::TokensController
+  rate_limit to: 10, within: 3.minutes, only: :sign_in
+  rate_limit to: 5, within: 1.hour, only: :sign_up
+  rate_limit to: 30, within: 1.minute, only: :refresh
+end
+```
+
+```ruby
+# config/routes.rb
+devise_for :users, controllers: { tokens: 'users/tokens' }
+```
+
+`rate_limit` counts per IP by default (`by:` changes that) and stores counters in `Rails.cache` (or `store:`) — use a cache shared by all app servers (Redis, Solid Cache), not the default memory store. Exceeding the limit answers `429 Too Many Requests`.
+
+## rack-attack (any Rails version)
+
+```ruby
+# Gemfile
+gem 'rack-attack'
+
+# config/initializers/rack_attack.rb
+class Rack::Attack
+  token_endpoint = ->(req, action) { req.post? && req.path.end_with?("/tokens/#{action}") }
+
+  throttle('tokens/sign_in/ip', limit: 10, period: 3.minutes) { |req| req.ip if token_endpoint.(req, 'sign_in') }
+  throttle('tokens/sign_up/ip', limit: 5, period: 1.hour) { |req| req.ip if token_endpoint.(req, 'sign_up') }
+  throttle('tokens/refresh/ip', limit: 30, period: 1.minute) { |req| req.ip if token_endpoint.(req, 'refresh') }
+end
+```
+
+Make sure `Rack::Attack.cache.store` is shared across servers, and that `req.ip` is the client IP behind your load balancer (`config.action_dispatch.trusted_proxies`).
+
+With the opt-in [JSON password reset](../api-reference.md#opt-in-account-endpoints), also limit `POST /<scope>/tokens/password_reset` and `/confirmation` — they send emails.
+
+---
+
+<!-- source: docs/how-to/spa-and-mobile-clients.md -->
+
+# Build an SPA or mobile client
+
+The contract a client needs:
+
+| Step | Request | Keep from the response |
+|---|---|---|
+| Sign up / sign in | `POST /users/tokens/sign_up` or `/sign_in` with JSON credentials | `token`, `refresh_token`, `expires_in` |
+| Call the API | `Authorization: Bearer <token>` | — |
+| Access token expired (`401 expired_token`) | `POST /users/tokens/refresh` with `Authorization: Bearer <refresh_token>` | **both** new `token` and new `refresh_token` |
+| Sign out | `POST /users/tokens/revoke` with `Authorization: Bearer <token>` | — |
+
+## Refresh exactly once at a time
+
+Refresh-token rotation is on by default: each refresh revokes the refresh token you sent, and **sending a revoked refresh token again revokes the whole session** (reuse detection). A client that fires several requests at once, sees several `401 expired_token` responses and refreshes for each of them would trip that detection and sign itself out. Funnel refreshes through a single in-flight promise:
+
+```js
+let refreshing = null
+
+async function refreshTokens() {
+  refreshing ??= fetch('/users/tokens/refresh', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${store.refreshToken}` },
+  })
+    .then(async (res) => {
+      if (!res.ok) throw new Error('session ended')
+      const body = await res.json()
+      store.save({ token: body.token, refreshToken: body.refresh_token })
+    })
+    .finally(() => { refreshing = null })
+  return refreshing
+}
+
+export async function api(path, options = {}) {
+  const send = () => fetch(path, { ...options, headers: { ...options.headers, Authorization: `Bearer ${store.token}` } })
+  let res = await send()
+  if (res.status === 401 && (await res.clone().json()).error === 'expired_token') {
+    await refreshTokens()
+    res = await send()
+  }
+  return res
+}
+```
+
+Treat these as "signed out, show the login screen": `revoked_token` or `expired_refresh_token` from `/refresh`, `invalid_token`, and `inactive_resource_owner` (the account was locked or is not confirmed).
+
+## Where to store tokens
+
+- **Mobile:** the platform's secure storage (iOS Keychain, Android Keystore-backed storage). Never plain `SharedPreferences`/`UserDefaults`.
+- **SPA:** devise-api returns tokens in the JSON body; it does not set cookies. Keep the access token in memory. Persisting the refresh token (e.g. `localStorage`) survives reloads but is readable by any script running on your origin, so it requires a strict Content Security Policy and no third-party scripts you do not trust. If that trade-off is not acceptable, put a thin backend-for-frontend in front of the API that holds the refresh token in an `HttpOnly; Secure; SameSite` cookie.
+
+## Errors are machine-readable
+
+Every error body has a stable `error` symbol plus translated `error_description` messages — switch on `error`, show `error_description`. The full catalog with HTTP statuses: [api-reference.md](../api-reference.md#error-catalog).
+
+## CORS
+
+Browsers calling the API from another origin need CORS (e.g. the `rack-cors` gem) allowing the `Authorization` header:
+
+```ruby
+# config/initializers/cors.rb
+Rails.application.config.middleware.insert_before 0, Rack::Cors do
+  allow do
+    origins 'https://app.example.com'
+    resource '*', headers: :any, methods: %i[get post put patch delete options]
+  end
+end
+```
+
+---
+
+<!-- source: docs/how-to/two-factor-authentication.md -->
+
+# Two-factor authentication
+
+devise-api does not implement OTP itself; it gives you one hook that runs right before any token is issued — `api.authorize_token_issuance` — and you plug your second factor into it. The example uses [devise-two-factor](https://github.com/devise-two-factor/devise-two-factor) (`otp_required_for_login`, `validate_and_consume_otp!`), but any OTP/WebAuthn library works the same way.
+
+```ruby
+# config/initializers/devise.rb
+config.api.configure do |api|
+  api.authorize_token_issuance = lambda { |user, action, request|
+    # Refreshes continue an already-verified session; sign up has no second factor yet
+    next true unless action == :sign_in && user.otp_required_for_login?
+
+    code = request.params[:otp_attempt]
+    next :otp_required if code.blank?
+
+    user.validate_and_consume_otp!(code) ? true : :invalid_otp
+  }
+end
+```
+
+```yaml
+# config/locales/en.yml
+en:
+  devise:
+    api:
+      error_response:
+        otp_required: "Enter the code from your authenticator app"
+        invalid_otp: "The code is not valid"
+```
+
+The client flow:
+
+1. `POST /users/tokens/sign_in` with email + password → `401 {"error": "otp_required", ...}` for users with 2FA (password already verified; no token issued).
+2. Ask for the code, repeat the request with `"otp_attempt": "123456"` → `200` with tokens, or `401 invalid_otp`.
+
+Notes:
+
+- The hook runs **after** the password check, so `otp_required` never reveals whether a password was right for an unknown account.
+- Return values: `true` issues; `false`/`nil` → `token_issuance_denied`; a Symbol → that error code (HTTP 401). The `action` is `:sign_in`, `:sign_up`, `:refresh` or `:password_reset`.
+- Decide what a password reset means for 2FA users: the JSON reset endpoint consults the hook with `:password_reset` before returning tokens (refuse there to make them sign in with their second factor).
+- Personal access tokens are created by your own code (`create_devise_api_personal_token!`), so require recent 2FA in that controller action.
+- Rate-limit the sign-in endpoint so codes cannot be brute-forced: [rate limiting](rate-limiting.md).
+
+---
+
+<!-- source: docs/api-reference.md -->
+
+# HTTP API Reference
+
+All endpoints are drawn by `devise_for :<scope>` for any model with the `:api` module. Examples below use `devise_for :users`. Path segment (`tokens`) and controller are customizable — see [extending.md](extending.md).
+
+| Route helper | Verb | Path | Action | Auth required |
+|---|---|---|---|---|
+| `sign_up_user_tokens` | POST | `/users/tokens/sign_up` | `sign_up` | no |
+| `sign_in_user_tokens` | POST | `/users/tokens/sign_in` | `sign_in` | no |
+| `refresh_user_tokens` | POST | `/users/tokens/refresh` | `refresh` | refresh token |
+| `revoke_user_tokens` | POST | `/users/tokens/revoke` | `revoke` | access token (silently no-ops if absent/invalid) |
+| `info_user_tokens` | GET | `/users/tokens/info` | `info` | access token (via `authenticate_devise_api_token!`) |
+
+Tokens are sent per `authorization` config (default `:header`): the `Authorization: Bearer <token>` header; with `:params`/`:both` also an `access_token` query/body param (params win over header under `:both`). The **same extraction** is used for access and refresh tokens — `refresh` expects the *refresh* token in the same slot.
+
+With `refresh_token.rotation_enabled` (default **on**), a successful `refresh` also revokes the presented refresh token, and presenting a rotated/revoked refresh token again revokes its whole token family and returns `revoked_token` (reuse detection).
+
+### Opt-in account endpoints
+
+Drawn only when the scope's model has the Devise module **and** the setting is on (`password_reset.enabled`, `confirmation.enabled`). Controllers: `Devise::Api::PasswordsController`, `Devise::Api::ConfirmationsController` (override with `devise_for :users, controllers: { api_passwords: …, api_confirmations: … }`).
+
+| Route helper | Verb | Path | Request | Response |
+|---|---|---|---|---|
+| `user_password_reset` | POST | `/users/tokens/password_reset` | `reset_password_keys` (usually `email`) | `202`; `422 password_reset_error` for an unknown account unless `Devise.paranoid`/`api.paranoid` |
+| `user_password_reset` | PUT/PATCH | `/users/tokens/password_reset` | `reset_password_token`, `password`, `password_confirmation` | `200` token body when `Devise.sign_in_after_reset_password`, the owner is active and `authorize_token_issuance` allows `:password_reset`; else `204`. `422 password_reset_error` (validation messages) on a bad token/password. On success: unlocks (email unlock strategy, like Devise) and revokes the owner's unrevoked **session** tokens |
+| `user_api_confirmation` | POST | `/users/tokens/confirmation` | `confirmation_keys` (usually `email`) | `202`; `422 confirmation_error` (e.g. already confirmed) unless paranoid |
+| `user_api_confirmation` | PUT/PATCH | `/users/tokens/confirmation` | `confirmation_token` | `200` with the resource owner object; `422 confirmation_error` on an invalid token |
+
+## Success payloads
+
+Built by `Devise::Api::Responses::TokenResponse` (`lib/devise/api/responses/token_response.rb`).
+
+### Default token body (`sign_in` 200, `refresh` 200, `sign_up` 201)
+
+```json
+{
+  "token": "<access_token>",
+  "refresh_token": "<refresh_token>",
+  "expires_in": 3600,
+  "token_type": "Bearer",
+  "resource_owner": { "id": 1, "email": "a@b.c", "created_at": "...", "updated_at": "..." }
+}
+```
+
+- `refresh_token` is omitted (`compact`) when `refresh_token.enabled` is `false`.
+- `resource_owner` contains `id, email, created_at, updated_at` plus any configured `sign_up.extra_fields` — or whatever `resource_owner_serializer` returns.
+- `sign_up` on a confirmable model additionally merges `"confirmable": { "confirmed": <bool>, "message": "<signed_up_but_unconfirmed locale, when unconfirmed>" }`.
+- When the new owner is **not active for authentication** (e.g. unconfirmed with `allow_unconfirmed_access_for = 0`, Devise's default) and `require_active_resource_owner` is on (default), `sign_up` returns `201` with only `resource_owner` and `confirmable` — no `token`/`refresh_token`/`expires_in`/`token_type`. No token row is created and trackable is not updated; `after_successful_sign_up` receives `nil` as the token.
+
+### `info` (200)
+
+Returns just the `resource_owner` object (same key set as above).
+
+### `revoke` (204)
+
+Empty body. Returned even when no/invalid token — or a token of another Devise scope, which is left untouched — was supplied (revoke is idempotent-by-design). Owners that are no longer active may still revoke their tokens.
+
+### Scope enforcement
+
+Every `/<scope>/tokens/*` endpoint only accepts tokens whose resource owner is an instance of that scope's model (`resource_class`): an `AdminUser` token is `invalid_token` on `GET /users/tokens/info`, `invalid_refresh_token` on `POST /users/tokens/refresh`, and a no-op on `POST /users/tokens/revoke`.
+
+## Error payload
+
+Built by `Devise::Api::Responses::ErrorResponse` (`lib/devise/api/responses/error_response.rb`):
+
+```json
+{
+  "error": "<error_type>",
+  "error_description": ["human readable message(s)"],
+  "lockable":   { "locked": true, "max_attempts": 5, "failed_attempts": 5, "locked_at": "...", "unlock_at": "..." },
+  "confirmable": { "confirmed": false, "confirmation_sent_at": "..." }
+}
+```
+
+- `lockable` / `confirmable` blocks appear **only** for `invalid_authentication` errors on models with those Devise modules (`compact` removes them otherwise), and only while `error_response.verbose_account_state` is `true` (the default) and `paranoid` is `false` — see [configuration.md](configuration.md).
+- The misspelled `failed_attemps` key shipped in 0.x was removed in 1.0 — read `failed_attempts`.
+- `error_description` comes from `record.errors.full_messages` when a record with validation errors is attached; otherwise from `config/locales/en.yml` under `devise.api.error_response.<error>`. With `paranoid` enabled, `invalid_authentication` always uses the generic message (no locked/unconfirmed specialization).
+
+## Error catalog
+
+Source of truth: `ErrorResponse::ERROR_TYPES` + `#status`. Every symbol must have a locale entry.
+
+| `error` | HTTP status | Raised by / when |
+|---|---|---|
+| `invalid_authentication` | 401 | `Authenticate` — bad password, locked, or unconfirmed account (description specializes per module state unless `paranoid`); with `paranoid` enabled, also returned when no account matches |
+| `invalid_token` | 401 | helpers `authenticate_devise_api_token!` (no/unknown access token, or a token of another scope when a scope is given — always enforced on `info`) |
+| `token_issuance_denied` | 401 | `SignIn` / `Refresh` — `authorize_token_issuance` returned `false`/`nil`. When it returns a Symbol, that symbol is the `error` (401) and the description comes from `devise.api.error_response.<symbol>` if the host app defines it, else this type's message |
+| `inactive_resource_owner` | 401 | helpers / `refresh` — the token is valid but its owner is not `active_for_authentication?` (locked, unconfirmed, host override). Description specializes to locked/unconfirmed unless `paranoid`. Disabled by `require_active_resource_owner = false` |
+| `expired_token` | 401 | helpers — access token past `expires_in` |
+| `expired_refresh_token` | 401 | `TokensService::Refresh` — refresh token past `refresh_token.expires_in` |
+| `revoked_token` | 401 | helpers / `refresh` — token has `revoked_at`; also the reuse-detection response when `refresh_token.rotation_enabled` revokes a token family |
+| `invalid_email` | 400 | `Authenticate` — no resource found and `:email` is one of the model's `authentication_keys` (and `paranoid` is off) |
+| `invalid_login` | 400 | `Authenticate` — no resource found and the model authenticates by non-email keys (and `paranoid` is off) |
+| `invalid_refresh_token` | 400 | `refresh` action — no/unknown refresh token, or a refresh token of another Devise scope |
+| `refresh_token_disabled` | 400 | `refresh` action when `refresh_token.enabled` is false |
+| `sign_up_disabled` | 400 | `sign_up` action when `sign_up.enabled` is false, or the scope's model does not include Devise's `:registerable` module |
+| `invalid_resource_owner` | 400 | `TokensService::Create` — owner doesn't respond to `access_tokens` (model lacks `:api`) |
+| `resource_owner_create_error` | 422 | `SignUp` — model validation failure (description = validation messages) |
+| `password_reset_error` | 422 | `PasswordsController` — unknown account (not paranoid) or invalid reset token/password (description = validation messages) |
+| `confirmation_error` | 422 | `ConfirmationsController` — unknown/already confirmed account (not paranoid) or invalid confirmation token |
+| `devise_api_token_create_error` | 422 | `TokensService::Create` — token row failed to save |
+| `devise_api_token_revoke_error` | 422 | `TokensService::Revoke` — update failed |
+
+422 responses use the `:unprocessable_content` status symbol on Rack >= 3.1 and `:unprocessable_entity` on Rack 2.2 (Rails 7.0) — `ErrorResponse#status` returns whichever the running Rack supports (`ErrorResponse::UNPROCESSABLE_STATUS`); the HTTP code is 422 either way.
+
+## Accepted parameters
+
+Both actions go through Devise's parameter sanitizer (`devise_parameter_sanitizer`), exactly like Devise's own controllers:
+
+- **sign_in**: `devise_parameter_sanitizer.sanitize(:sign_in)` — authentication keys (usually `email`) + `password`, `remember_me`, plus anything added with `devise_parameter_sanitizer.permit(:sign_in, keys: [...])`.
+- **sign_up**: `devise_parameter_sanitizer.sanitize(:sign_up)` — authentication keys + `password`, `password_confirmation`, plus `permit(:sign_up, keys: [...])` additions — merged with `Devise.api.config.sign_up.extra_fields`.
+- Credentials may be sent at the top level (`{ "email": …, "password": … }`) or nested under the scope (`{ "user": { … } }`); top-level params are nested under the scope before sanitizing. Anything not permitted is dropped. Custom sanitizer classes (an overridden `devise_parameter_sanitizer`) apply too.
+
+## Devise module interplay
+
+| Devise module on the model | Effect |
+|---|---|
+| `trackable` | `sign_in`/`sign_up` call `update_tracked_fields!(request)` |
+| `lockable` | failed sign-ins increment `failed_attempts` (via `valid_for_authentication?`); lock state reported in error payload; successful sign-in resets attempts |
+| `confirmable` | inactive (unconfirmed) users get no tokens at sign **up** (201 + confirmable notice), cannot sign **in** (`invalid_authentication` with unconfirmed description), and existing tokens are rejected (`inactive_resource_owner`) |
+| any `active_for_authentication?` override | honored on every authenticated request and on `refresh` (`inactive_resource_owner`) |
+
+---
+
+<!-- source: docs/configuration.md -->
+
+# Configuration Reference
+
+All settings live on the single global `Devise.api.config`, a `Dry::Configurable` tree defined in `lib/devise/api/configuration.rb`. Host apps configure it inside `Devise.setup`:
+
+```ruby
+# config/initializers/devise.rb
+Devise.setup do |config|
+  config.api.configure do |api|
+    api.access_token.expires_in = 30.minutes
+  end
+end
+```
+
+Most settings are read **at use time** — changing them (e.g. in a test) takes effect immediately. Read once, so set them in the initializer:
+
+- `base_controller` — superclass of the controllers, resolved when they are first loaded;
+- `base_token_model` — class name used by associations, resolved when the models load;
+- `password_reset.enabled` / `confirmation.enabled` — consulted when routes are drawn.
+
+## `access_token`
+
+| Setting | Default | Type | Consumed by |
+|---|---|---|---|
+| `expires_in` | `1.hour` | `ActiveSupport::Duration` | `TokensService::Create` (stored per-row as integer seconds), `Token#expired?` via stored `expires_in` |
+| `expires_in_infinite` | `proc { \|owner\| false }` | proc → bool | `Token#expired?` (skips expiry check) and the `expires_in` presence validation |
+| `generator` | `proc { \|owner\| Devise.friendly_token(60) }` | proc → String | `Token.generate_uniq_access_token` (looped until unique) |
+
+## `refresh_token`
+
+| Setting | Default | Type | Consumed by |
+|---|---|---|---|
+| `enabled` | `true` | bool | refresh action gate, `refresh_token` presence validation, `TokenResponse` (omits field), `Token.generate_uniq_refresh_token` (returns `nil` when disabled) |
+| `expires_in` | `1.week` | Duration | `TokensService::Create` (snapshotted per row in `refresh_token_expires_in`), `Token#refresh_token_expired?` (`created_at + refresh_token_expires_in`; rows without a snapshot — created before 1.0 — use the current config) |
+| `expires_in_infinite` | `proc { \|owner\| false }` | proc → bool | `Token#refresh_token_expired?` |
+| `generator` | `proc { \|owner\| Devise.friendly_token(60) }` | proc → String | `Token.generate_uniq_refresh_token` |
+| `rotation_enabled` | `true` | bool | `TokensService::Refresh` (revokes the presented token in the same transaction as minting the new one) and the `refresh` action's reuse detection (a rotated/revoked refresh token presented again triggers `Token#revoke_family!`) |
+
+## `sign_up`
+
+| Setting | Default | Consumed by |
+|---|---|---|
+| `enabled` | `true` | `sign_up` action gate (→ `sign_up_disabled` error). Sign up additionally requires the model's `:registerable` module |
+| `extra_fields` | `[]` | permitted sign-up params **and** extra keys in the `resource_owner` response object (both directions!). To permit without echoing, use `devise_parameter_sanitizer.permit(:sign_up, keys: [...])` — `Devise::Api::TokenParams` honors it |
+
+## `resource_owner_serializer`
+
+| Setting | Default | Consumed by |
+|---|---|---|
+| `resource_owner_serializer` | `nil` | `TokenResponse#default_resource_owner` — `->(resource_owner, request) { Hash }` replaces the `resource_owner` object in sign in / sign up / refresh bodies and the whole `info` body. `nil` renders `id, email, created_at, updated_at` + `sign_up.extra_fields`. `request` is `nil` when a response is built outside a controller. |
+
+## `error_response`
+
+| Setting | Default | Consumed by |
+|---|---|---|
+| `verbose_account_state` | `true` | `ErrorResponse` — when `false`, the `lockable`/`confirmable` metadata blocks are omitted from error bodies (the locked/unconfirmed `error_description` specialization is kept) |
+
+## `paranoid`
+
+| Setting | Default | Consumed by |
+|---|---|---|
+| `paranoid` | `false` | `Authenticate` (unknown account returns `invalid_authentication` instead of `invalid_email`/`invalid_login`) and `ErrorResponse` (always the generic description, never lockable/confirmable details). Mirrors Devise's `config.paranoid`: makes existent and non-existent accounts indistinguishable to callers. |
+
+## `hash_tokens`
+
+| Setting | Default | Consumed by |
+|---|---|---|
+| `hash_tokens` | `true` | `TokenSecrets` (`token_digest`, `find_by_*_token`, `plaintext_*` readers/writers) and the generators' uniqueness checks. `true` stores SHA-256 digests; `false` stores raw tokens (pre-1.0). Switching an existing install to `true` requires the `devise_api:upgrade` hashing migration first. |
+
+## `require_active_resource_owner`
+
+| Setting | Default | Consumed by |
+|---|---|---|
+| `require_active_resource_owner` | `true` | `authenticate_devise_api_token!` and the `refresh` action (reject with `inactive_resource_owner` when the owner is not `active_for_authentication?`), and `ResourceOwnerService::SignUp` (no token for a not-yet-active owner). `false` restores the pre-1.0 behavior where tokens kept working for locked/unconfirmed owners. |
+
+## `authorize_token_issuance`
+
+| Setting | Default | Consumed by |
+|---|---|---|
+| `authorize_token_issuance` | `proc { \|owner, action, request\| true }` | `BaseService#authorize_token_issuance`, called by `SignIn` (after `Authenticate`), `Refresh` (after the expiry check, before minting/rotating) and `SignUp` (after the account is saved). `true` issues the token; `false`/`nil` → `token_issuance_denied` (401); a Symbol → that error code (401, description from `devise.api.error_response.<code>` if defined, else the generic denial). `action` is `:sign_in`, `:sign_up`, `:refresh` or `:password_reset`; `request` is `nil` outside a controller. A refused sign-up keeps the account and returns it without tokens. |
+
+## `password_reset` / `confirmation`
+
+| Setting | Default | Consumed by |
+|---|---|---|
+| `password_reset.enabled` | `false` | `Mapper#devise_api_account_routes` — draws `POST/PUT /<scope>/tokens/password_reset` for `:recoverable` models (`Devise::Api::PasswordsController`) |
+| `confirmation.enabled` | `false` | draws `POST/PUT /<scope>/tokens/confirmation` for `:confirmable` models (`Devise::Api::ConfirmationsController`) |
+
+Routes are drawn at boot, so set these in the initializer (not at request time).
+
+## `authorization`
+
+| Setting | Default | Consumed by |
+|---|---|---|
+| `key` | `'Authorization'` | header name read by `extract_devise_api_token_from_headers` |
+| `scheme` | `'Bearer'` | prefix stripped from the header; echoed as `token_type` in responses |
+| `location` | `:header` | `:header`, `:params`, or `:both` (params win); anything else raises `ArgumentError`. Params-based tokens end up in access logs and `Referer` headers — keep `:header` unless a client cannot send headers |
+| `params_key` | `'access_token'` | param name read by `extract_devise_api_token_from_params` |
+
+## `warden_strategy`
+
+| Setting | Default | Consumed by |
+|---|---|---|
+| `warden_strategy` | `false` | `Devise::Api::Strategies::Token#valid?` — when `true`, the `:devise_api_token` Warden strategy (registered for every `:api` scope) authenticates requests carrying an access token, so `authenticate_<scope>!`, `current_<scope>` and `<scope>_signed_in?` work with tokens. `store?` is false (no session) and `devise.skip_trackable` is set. |
+
+## Base classes (string names, `constantize`d at use sites)
+
+| Setting | Default | Notes |
+|---|---|---|
+| `base_token_model` | `'Devise::Api::Token'` | Used for the `has_many :access_tokens` class name, all token lookups, association class names inside `Token` itself, and uniqueness checks in the generators. Subclass `Devise::Api::Token` and point this at it. |
+| `base_controller` | `'::DeviseController'` | Superclass of `TokensController`, resolved **at class-definition time** — must be set before the controller is first loaded. |
+
+## Lifecycle callbacks
+
+All default to no-op procs. Called by `TokensController` around each action:
+
+| Setting | Signature | Timing |
+|---|---|---|
+| `before_sign_in` | `(params, request, resource_class)` | before `SignIn` service |
+| `before_sign_up` | `(params, request, resource_class)` | after the enabled-gate, before `SignUp` service |
+| `before_refresh` | `(token, request)` | after token found & not revoked, before `Refresh` service |
+| `before_revoke` | `(token, request)` | before `Revoke` service (token may be `nil`) |
+| `after_successful_sign_in` | `(resource_owner, token, request)` | after success, before render |
+| `after_successful_sign_up` | `(resource_owner, token, request)` | after success, before render |
+| `after_successful_refresh` | `(resource_owner, token, request)` | after success, before render |
+| `after_successful_revoke` | `(resource_owner_or_nil, token, request)` | after success, before render |
+
+`before_*` return values are ignored — they cannot halt the request (raise if you need to abort, or use a controller `before_action` in a subclassed controller).
+
+---
+
+<!-- source: docs/data-model.md -->
+
+# Data Model
+
+One table, one model: `Devise::Api::Token` (`app/models/devise/api/token.rb`, autoloaded by the engine) backed by `devise_api_tokens`. The resource owner (User, Customer, …) is polymorphic, so multiple Devise models share the table.
+
+## Schema
+
+From the generator template (`lib/devise/api/generators/templates/migration.rb.erb`); primary/foreign key types follow the host app's generator config (UUID-safe):
+
+| Column | Type | Null | Index | Notes |
+|---|---|---|---|---|
+| `resource_owner_type` / `resource_owner_id` | string / fk | no | composite | polymorphic owner |
+| `access_token` | string | no | yes, **unique** | SHA-256 hex digest of the access token (raw value when `hash_tokens` is off) |
+| `refresh_token` | string | yes | yes, **unique** | digest of the refresh token; `nil` when refresh disabled |
+| `expires_in` | integer | yes | — | access-token TTL in seconds, snapshotted at creation; `NULL` only for personal tokens that never expire |
+| `refresh_token_expires_in` | integer | yes | — | refresh-token TTL in seconds, snapshotted at creation (`NULL` when refresh is disabled, or for rows created before 1.0 — those use the current config) |
+| `revoked_at` | datetime | yes | — | non-nil ⇒ revoked |
+| `previous_refresh_token` | string | yes | yes | the (digested) refresh token this row was minted from |
+| `kind` | string | no | — | `'session'` (sign in / sign up / refresh) or `'personal'` (personal access token) |
+| `name` | string | yes | — | label of a personal token (required for `kind: 'personal'`) |
+| `last_used_at` | datetime | yes | — | last authenticated use of a personal token (written at most every 5 minutes) |
+| `created_at` / `updated_at` | datetime | no | — | expiry math is based on `created_at` |
+
+Uniqueness is enforced in three layers: unique DB indexes on `access_token`/`refresh_token` (the backstop), ActiveRecord uniqueness validations, and generate-and-retry loops (`generate_uniq_access_token` / `generate_uniq_refresh_token`). If a concurrent insert still hits the index, `TokensService::Create` rescues `ActiveRecord::RecordNotUnique` and retries with a fresh token (up to 3 attempts). Installs created before the unique indexes shipped should add them via migration (see CHANGELOG).
+
+## Token secrets at rest
+
+`Devise::Api::TokenSecrets` (included in `Token`) owns the hashing. With `api.hash_tokens` (default) the three token columns hold `OpenSSL::Digest::SHA256.hexdigest(raw)`:
+
+- Issue: `TokensService::Create` assigns `plaintext_access_token=` / `plaintext_refresh_token=`, which store the digest and keep the raw value in memory; `TokenResponse` reads `#plaintext_*`. A reloaded row no longer knows its raw tokens.
+- Look up: `Token.find_by_access_token(raw)` / `.find_by_refresh_token(raw)` digest first (used by the controller helpers). `find_by(access_token: raw)` finds nothing.
+- Chains keep working because `previous_refresh_token` is copied from the parent's (digested) `refresh_token` column.
+- Plain SHA-256 (no salt/HMAC) is enough because tokens are long random strings (60-char `friendly_token`), not guessable passwords; it is what makes indexed lookup possible.
+- Existing 0.x rows are digested in place by the `devise_api:upgrade` migration (see [UPGRADING.md](../UPGRADING.md)). `hash_tokens = false` keeps raw storage.
+
+## Personal access tokens
+
+`Devise::Api::PersonalTokens` (included in `Token`): `kind: 'personal'` rows created by `resource_owner.create_devise_api_personal_token!(name:, expires_in: nil)`. No refresh token (so `/refresh` rejects them as `invalid_refresh_token`), `expires_in` may be `NULL` (never expires — `expired?` already treats a missing TTL as non-expiring), `name` required, `last_used_at` maintained by `record_use!` from the helpers and the Warden strategy (throttled by `LAST_USED_RESOLUTION`, 5 minutes). Scopes: `Token.personal`, `Token.sessions`. Fine-grained permission scopes are not part of 1.0 (see roadmap).
+
+## Entity relationships
+
+```mermaid
+erDiagram
+    RESOURCE_OWNER ||--o{ DEVISE_API_TOKEN : "has_many :access_tokens (dependent: destroy)"
+    DEVISE_API_TOKEN |o--o{ DEVISE_API_TOKEN : "previous_refresh -> refreshes"
+
+    DEVISE_API_TOKEN {
+        string access_token
+        string refresh_token
+        int expires_in
+        datetime revoked_at
+        string previous_refresh_token
+    }
+```
+
+The self-reference is keyed on token *strings*, not ids: `belongs_to :previous_refresh` joins `previous_refresh_token → refresh_token`; `has_many :refreshes` is the inverse. A refresh chain is therefore walkable in both directions.
+
+## Token lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> active : sign_in / sign_up / refresh (TokensService::Create)
+    active --> expired : now > created_at + expires_in
+    active --> revoked : revoke (revoked_at set)
+    expired --> refreshable : refresh_token still valid
+    note right of refreshable
+        refresh mints a NEW row with
+        previous_refresh_token = old refresh_token.
+        Default (rotation_enabled): the old row is revoked.
+        With rotation disabled: the old row is NOT revoked.
+    end note
+    refreshable --> [*]
+```
+
+Predicates on `Token`:
+
+- `expired?` — `Time.current > created_at + expires_in.seconds`, unless `access_token.expires_in_infinite.(owner)`. The per-row `expires_in` snapshot means config changes only affect *new* tokens.
+- `refresh_token_expired?` — `Time.current > created_at + refresh_token_expires_in`, unless infinite. The lifetime is snapshotted per row like `expires_in`, so config changes only affect new tokens; rows from before 1.0 (`NULL`) fall back to the current `refresh_token.expires_in`.
+- `revoked?` — `revoked_at.present?`. `active?` = not expired and not revoked.
+
+Mutators: `revoke!` (stamps `revoked_at`, idempotent) and `revoke_family!` (walks to the chain root via `previous_refresh`, then revokes the root and every descendant via `refreshes` — used by refresh-token reuse detection).
+
+The model also filters `access_token`/`refresh_token`/`previous_refresh_token` from `#inspect` via `filter_attributes`, and the engine adds the same keys to the host app's `filter_parameters` (request-log redaction). Raw SQL logging can still print token values.
+
+## Refresh semantics (important)
+
+`TokensService::Refresh`:
+
+1. Controller finds the row by `refresh_token` column; rejects unknown (`invalid_refresh_token`, 400) or revoked (`revoked_token`, 401) tokens.
+2. With `refresh_token.rotation_enabled` (default), a presented token that is revoked **or already has `refreshes`** is treated as reuse: the whole family is revoked (`revoke_family!`) and `revoked_token` is returned.
+3. Service rejects if `refresh_token_expired?` (`expired_refresh_token`).
+4. Otherwise mints a **new** token row (`previous_refresh_token` = the presented refresh token) and returns it. With rotation enabled, the presented token is revoked in the same transaction.
+5. **With rotation disabled** (`rotation_enabled = false`) the old row keeps its state: its access token stays usable until its own expiry, and its refresh token **can be presented again** until the refresh-token TTL passes — see [analysis/security-review.md](analysis/security-review.md) (SEC-2, resolved via the opt-in flag).
+
+Revoking (`TokensService::Revoke`) only stamps `revoked_at` on the *presented access token's row* — not the whole chain, and not other sessions.
+
+## Cleanup
+
+Dead rows are only removed when you prune them (or when the owner is destroyed — `dependent: :destroy`). `Devise::Api::Token.prune!` (`Devise::Api::TokenPruning`) / `rake devise_api:tokens:prune` delete rows whose access token **and** refresh token (if any) are past their lifetimes:
+
+- lifetimes come from each row's `expires_in` / `refresh_token_expires_in` snapshots (config fallback for pre-1.0 rows); owners for whom an `expires_in_infinite` proc returns true are skipped;
+- revoked rows are kept until their refresh lifetime passes, because refresh-token reuse detection relies on finding them;
+- the query is portable SQL (one `created_at` cutoff per distinct lifetime group) and deletes in batches (`batch_size:`) without callbacks.
+
+Schedule it (cron, `solid_queue` recurring task, sidekiq-cron, …), e.g. daily.
+
+---
+
+<!-- source: docs/services.md -->
+
+# Service Layer Contracts
+
+All services live in `app/services/devise/api/` and inherit `Devise::Api::BaseService`, which wires:
+
+- **dry-initializer** — declare inputs with `option :name, type: Types::X`
+- **dry-monads** — `Success` / `Failure` returns, do-notation (`yield another_service_call` unwraps a `Success` or short-circuits the whole `call` with the inner `Failure`)
+- `Types` — `Devise::Api::Types` (`include Dry.Types()`), reachable as plain `Types::…` inside any `BaseService` subclass via the `BaseService::Types` alias (no top-level `::Types` is defined)
+
+## Universal contract
+
+```
+service = SomeService.new(**options).call
+service.success? → service.success  # a Devise::Api::Token (or resource owner for Authenticate)
+service.failure? → service.failure  # { error: Symbol, record: <AR model or nil> }
+```
+
+The failure hash is splatted straight into `ErrorResponse.new(request, resource_class:, **failure)`, so:
+- `error:` **must** be a symbol from `ErrorResponse::ERROR_TYPES` with a locale entry (see [api-reference.md](api-reference.md)).
+- `record:` (optional) supplies validation messages and lockable/confirmable context.
+
+## Composition graph
+
+```mermaid
+graph LR
+    SignIn --> Authenticate
+    SignIn --> Create
+    SignUp --> Create
+    Refresh --> Create
+    Revoke
+```
+
+## Token issuance gate
+
+`BaseService#authorize_token_issuance(resource_owner, action, request)` (private) wraps `Devise.api.config.authorize_token_issuance`: `Success(resource_owner)` when the proc returns `true`, otherwise `Failure(error: <symbol or :token_issuance_denied>, record: nil, status: :unauthorized)`. `SignIn`, `SignUp` and `Refresh` accept an optional `request:` option (the controller passes it) and call the gate before creating a token. `ErrorResponse.new` accepts the `status:` override carried by that failure.
+
+## ResourceOwnerService
+
+### `Authenticate`
+- **Inputs:** `params: Types::Hash`, `resource_class: Types::Class`
+- **Logic:** `find_for_authentication(params.slice(*authentication_keys))` → `valid_for_authentication? { valid_password? }` (increments `failed_attempts` for lockable) → `active_for_authentication?` (fails for locked/unconfirmed).
+- **Success:** the resource owner. **Failures:** no record → `:invalid_email` when `:email` is an authentication key, `:invalid_login` otherwise, or `:invalid_authentication` when `paranoid` is enabled (all with `record: nil`); wrong password / inactive account → `:invalid_authentication` (record attached).
+
+### `SignIn`
+- **Inputs:** `params`, `resource_class`
+- **Logic:** `Authenticate` → token issuance gate (`:sign_in`) → `TokensService::Create`; resets lockable failed attempts on success.
+- **Success:** the new `Devise::Api::Token`. **Failures:** propagated from children.
+
+### `SignUp`
+- **Inputs:** `params`, `resource_class`
+- **Logic:** inside a DB transaction: `resource_class.new(params).save` → `TokensService::Create`, unless the new owner is not `active_for_authentication?` (and `require_active_resource_owner` is on).
+- **Success:** the new token — or, for a not-yet-active owner (e.g. unconfirmed), the **resource owner itself** with no token (the controller renders it without token fields). **Failures:** `:resource_owner_create_error` (record attached) or propagated. The transaction works because do-notation's `yield` raises `Dry::Monads::Do::Halt` on a `Failure` — the exception unwinds through the `transaction` block (rolling back the already-saved user if token creation fails) before the `Do` wrapper converts it back into the `Failure` return value.
+
+### `TokensService`
+
+### `Create`
+- **Inputs:** `resource_owner` (untyped), `previous_refresh_token: String | Nil = nil`
+- **Logic:** guards `resource_owner.respond_to?(:access_tokens)` → builds row with generated unique access/refresh tokens (assigned through `plaintext_*=`, so the row stores digests and the returned token still exposes the raw values), `expires_in` snapshot from config, `previous_refresh_token` passthrough. Rescues `ActiveRecord::RecordNotUnique` from the unique token indexes and retries with freshly generated tokens (`MAX_TOKEN_GENERATION_ATTEMPTS = 3`), then re-raises.
+- **Success:** the token. **Failures:** `:invalid_resource_owner`, `:devise_api_token_create_error`.
+
+### `Refresh`
+- **Inputs:** `devise_api_token` (typed `Types.Instance(<base_token_model>)` — resolved at class load), `resource_owner` (defaults to the token's owner)
+- **Logic:** reject if `refresh_token_expired?` → token issuance gate (`:refresh`) → `Create` with `previous_refresh_token` set. With `refresh_token.rotation_enabled`, the new token is minted and the presented token revoked in one transaction (a `Create` failure rolls back and leaves the presented token untouched); otherwise the old token is **not** revoked.
+- **Failures:** `:expired_refresh_token` or propagated.
+
+### `Revoke`
+- **Inputs:** `devise_api_token` (optional — may be `nil`)
+- **Logic:** blank token → `Success(nil)`; already revoked/expired → `Success(token)` (idempotent); else stamp `revoked_at = Time.current`.
+- **Failures:** `:devise_api_token_revoke_error`.
+
+## Conventions for new services
+
+1. Inherit `Devise::Api::BaseService`; declare inputs with `option` + `Types`.
+2. Return `Success(value)` / `Failure(error: :symbol, record: model_or_nil)` — never raise for expected outcomes.
+3. New error symbols require: `ERROR_TYPES` entry, status mapping in `ErrorResponse#status`, locale string, api-reference row.
+4. Compose via do-notation (`yield`), not manual `if service.success?` nesting.
+5. Cover behavior with both request specs and service unit specs asserting the monad contract (see `spec/services/**`).
+
+---
+
+<!-- source: docs/extending.md -->
+
+# Extending & Customization Points
+
+Supported ways for a host app to change behavior, ordered from lightest to heaviest. Everything here is exercised by the test suite or README examples — treat as public API.
+
+## 1. Configuration
+
+Most behavior is a config knob — TTLs, generators, header/param names, callbacks, sign-up fields. See [configuration.md](configuration.md). The `before_*` / `after_successful_*` procs cover most "hook into the flow" needs without subclassing.
+
+## 1b. Token issuance gate
+
+`api.authorize_token_issuance` vetoes token issuance on sign in, sign up and refresh — the supported place for second-factor checks or custom account states (see README "Gate token issuance"). Prefer it over subclassing the controller.
+
+## 1c. Permitted parameters
+
+`Devise::Api::TokenParams` (included in `TokensController`) builds `sign_up_params` / `sign_in_params` with Devise's `devise_parameter_sanitizer`, so `devise_parameter_sanitizer.permit(...)` in a `configure_permitted_parameters` before-action — or a custom sanitizer class — works without subclassing. Override the two methods in a subclass only for logic the sanitizer cannot express.
+
+## 2. Custom routes / controller per scope
+
+```ruby
+devise_for :customers,
+           controllers: { tokens: 'customers/api/tokens' },  # controller override
+           path: 'accounts'                                   # path scope override
+```
+
+The `:tokens` key is read by `Mapper#devise_api` (`lib/devise/api/rails/routes.rb`). The path segment itself comes from `mapping.path_names.fetch(:tokens, 'tokens')`, so `devise_for :users, path_names: { tokens: 'sessions' }` renames the `/tokens` segment. Covered by `spec/routing/customized_routes_spec.rb`.
+
+The custom controller should subclass `Devise::Api::TokensController` (the dummy app's `spec/dummy/app/controllers/devise/api/customized_tokens_controller.rb` is the reference example).
+
+## 3. Response shaping
+
+Most apps only need `api.resource_owner_serializer` (see [configuration.md](configuration.md)). For anything else, response classes are plain Ruby — `prepend` a module (inside `config.to_prepare`, no manual `require` needed):
+
+```ruby
+# config/initializers/devise_api.rb
+module TokenResponseWithServerTime
+  def default_body
+    super.merge(server_time: Time.current)
+  end
+end
+
+Rails.application.config.to_prepare do
+  Devise::Api::Responses::TokenResponse.prepend(TokenResponseWithServerTime)
+end
+```
+
+Same pattern works for `ErrorResponse`. Useful methods to override: `body`, `default_body`, `default_resource_owner`, `status`.
+
+## 4. Custom token model
+
+Subclass and point config at it (as a **string**):
+
+```ruby
+class ApiToken < Devise::Api::Token
+  # scopes, extra columns, etc.
+end
+
+Devise.setup do |config|
+  config.api.configure { |api| api.base_token_model = 'ApiToken' }
+end
+```
+
+Every lookup, association, and generator in the gem resolves through `Devise.api.config.base_token_model.constantize`, so the subclass is used everywhere consistently.
+
+Creating tokens yourself (seeds, tests, an OmniAuth callback): call `user.create_devise_api_token!` (defined by the `:api` module; raises `ActiveRecord::RecordInvalid` on failure, skips the issuance gate and active check as trusted server-side code), which returns the token with `#plaintext_access_token` / `#plaintext_refresh_token` set. Host-app tests can use `Devise::Api::TestHelpers#devise_api_auth_headers` (`require 'devise/api/test_helpers'`). If you build rows directly, assign `plaintext_access_token:` / `plaintext_refresh_token:` — the columns store digests.
+
+## 5. Custom base controller
+
+`api.base_controller = 'Api::BaseController'` changes what `TokensController` inherits from. Caveat: the superclass is resolved when `TokensController` is first loaded, so set it in the Devise initializer (before any request). The base must provide Devise's controller API (`resource_class` etc.) — subclassing `DeviseController` or including its behavior is the safe route.
+
+## 6. Custom services in the host app
+
+`Devise::Api::BaseService` is designed to be inherited by host-app services (dry-initializer options + dry-monads). See README "Using devise base services". This is additive — the gem never calls host services.
+
+## Protected-endpoint integration (the common case)
+
+```ruby
+class Api::V1::BaseController < ActionController::Base
+  skip_before_action :verify_authenticity_token, raise: false
+  before_action :authenticate_devise_api_token!
+end
+```
+
+With several `devise :api` models, scope it: `before_action -> { authenticate_devise_api_token!(:user) }` (a Devise scope or a model class).
+
+Helpers available in **every** controller (mixed in on load): `authenticate_devise_api_token!`, `current_devise_api_token`, `current_devise_api_user`, `current_devise_api_refresh_token`.
+
+## Devise helpers via Warden (opt-in)
+
+`api.warden_strategy = true` makes `authenticate_user!`, `current_user`, `user_signed_in?` (any scope) accept access tokens — the supported replacement for hand-written `current_user` bridges. See [configuration.md](configuration.md).
+
+## What is NOT a supported extension point
+
+- Reaching into `Devise::Api::Token` by constant from library code (breaks `base_token_model` substitution).
+- Per-model/per-scope configuration — config is global; two Devise scopes share TTLs, callbacks, and token model. If you need per-scope behavior, branch inside the callback procs (they receive `resource_class`/`resource_owner`).
+
+---
+
+<!-- source: docs/architecture.md -->
+
+# Architecture
+
+`devise-api` is a Rails engine gem that adds opaque-token API authentication (access + refresh tokens) on top of [Devise](https://github.com/heartcombo/devise). It plugs into Devise's own extension mechanism: it registers an `:api` module via `Devise.add_module`, so host models opt in with `devise :api` and routes appear automatically through `devise_for`.
+
+## Core invariants
+
+These two decisions shape every file in the gem:
+
+1. **One global configuration object.** `Devise.api` (installed in `lib/devise/api.rb` as a `mattr_accessor` holding a `Devise::Api::Configuration` instance) is the single source of truth. Every tunable — token TTLs, generators, callbacks, header names, base classes — is read at *use time* from `Devise.api.config.*`. There is no per-model configuration.
+2. **Base classes are strings, resolved lazily.** `base_token_model` (default `'Devise::Api::Token'`) and `base_controller` (default `'::DeviseController'`) are stored as class *names* and `constantize`d at each use site. This lets host apps substitute subclasses without load-order problems. **Library code must never reference `Devise::Api::Token` directly** — always go through `Devise.api.config.base_token_model.constantize`.
+
+## Component map
+
+```mermaid
+graph TD
+    subgraph "Host Rails app"
+        RM["Model with `devise :api`"]
+        RT["routes.rb — devise_for :users"]
+        INIT["initializer — Devise.setup { config.api.configure }"]
+    end
+
+    subgraph "Routing layer"
+        MAP["ActionDispatch::Routing::Mapper#devise_api<br/>lib/devise/api/rails/routes.rb"]
+    end
+
+    subgraph "Controller layer"
+        TC["Devise::Api::TokensController<br/>app/controllers/devise/api/tokens_controller.rb"]
+        HLP["Controllers::Helpers (mixed into ALL ActionController)<br/>lib/devise/api/controllers/helpers.rb"]
+    end
+
+    subgraph "Service layer (dry-monads)"
+        SI["ResourceOwnerService::SignIn"]
+        SU["ResourceOwnerService::SignUp"]
+        AU["ResourceOwnerService::Authenticate"]
+        CR["TokensService::Create"]
+        RF["TokensService::Refresh"]
+        RV["TokensService::Revoke"]
+    end
+
+    subgraph "Response layer"
+        TR["Responses::TokenResponse"]
+        ER["Responses::ErrorResponse"]
+    end
+
+    subgraph "Persistence"
+        TK["Devise::Api::Token (AR model)<br/>devise_api_tokens table"]
+    end
+
+    CFG[("Devise.api.config<br/>Dry::Configurable")]
+
+    RT --> MAP --> TC
+    TC --> SI & SU & RF & RV
+    SI --> AU
+    SI --> CR
+    SU --> CR
+    RF --> CR
+    TC --> TR & ER
+    HLP --> TK
+    TC --> HLP
+    CR & RV --> TK
+    RM -- "has_many :access_tokens" --> TK
+    INIT -.configures.-> CFG
+    CFG -.read at use time by.-> TC & TK & HLP & TR & ER & CR
+```
+
+## Boot / integration sequence
+
+What happens when a host app uses the gem — the "magic" is concentrated in `lib/devise/api.rb`:
+
+1. `require 'devise/api'` (via Bundler) loads configuration, responses, helpers, and generator.
+2. `Devise.api = Devise::Api::Configuration.new` installs the global config.
+3. `Devise::Models::Api` is defined: an `ActiveSupport::Concern` that adds `has_many :access_tokens` (polymorphic `resource_owner`, `dependent: :destroy`) and the class method `supported_devise_modules` (a `devise_modules.inquiry` used throughout to feature-detect `trackable?` / `lockable?` / `confirmable?`).
+4. `Devise.add_module :api, strategy: :devise_api_token, no_input: true, controller: :tokens, route: { api: %i[revoke refresh sign_up sign_in info] }` registers the module with Devise. The `:devise_api_token` Warden strategy (`lib/devise/api/strategies/token.rb`) is therefore part of every `:api` scope's default strategies, but it is **inert unless `api.warden_strategy` is enabled** (`valid?` is false). By default, API requests are authenticated only by the controller helpers. Both paths share `Devise::Api::TokenAuthentication` (extraction + scope/expiry/revocation/active checks).
+5. `ActiveSupport.on_load(:action_controller)` includes `Devise::Api::Controllers::Helpers` into **every** controller, so `authenticate_devise_api_token!`, `current_devise_api_token`, and `current_devise_api_user` are available anywhere.
+6. `Devise::Api::Rails::Engine` (an isolated engine) makes `app/controllers`, `app/models` and `app/services` autoloadable. Nothing in `lib/` references an Active Record model at require time: the gem is required during `Bundler.require`, before the host app's initializers, and loading `ActiveRecord::Base` that early would make Rails drop the `config.active_record.*` settings those initializers set (and would capture `base_token_model` before the host configures it). `spec/devise/api/boot_spec.rb` guards this.
+7. `lib/devise/api/rails/routes.rb` reopens `ActionDispatch::Routing::Mapper` to define `#devise_api`, which Devise's `devise_for` dispatches to (because of the `route:` key in step 4). It draws, under `/<scope>/tokens` (path segment and controller both overridable):
+   - `POST sign_up`, `POST sign_in`, `POST refresh`, `POST revoke`, `GET info`
+   - opt-in, per Devise module: `POST/PUT password_reset` (`:recoverable`, `password_reset.enabled`) and `POST/PUT confirmation` (`:confirmable`, `confirmation.enabled`) → `Devise::Api::PasswordsController` / `ConfirmationsController`. All controllers share `Devise::Api::TokenParams` and `Devise::Api::RendersResponses` (`app/controllers/concerns/devise/api/`).
+
+## Request lifecycle
+
+Every `TokensController` action follows the same template — **callback → service → response**:
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant TC as TokensController
+    participant CB as Config callbacks
+    participant S as Service (dry-monads)
+    participant R as TokenResponse / ErrorResponse
+
+    C->>TC: POST /users/tokens/sign_in
+    TC->>CB: before_sign_in.call(params, request, resource_class)
+    TC->>S: ResourceOwnerService::SignIn.new(params:, resource_class:).call
+    alt Success(token)
+        S-->>TC: Success(Devise::Api::Token)
+        TC->>TC: call_devise_trackable! (if trackable)
+        TC->>R: TokenResponse.new(request, token:, action: :sign_in)
+        TC->>CB: after_successful_sign_in.call(owner, token, request)
+        TC-->>C: 200 { token, refresh_token, expires_in, token_type, resource_owner }
+    else Failure(hash)
+        S-->>TC: Failure(error: :invalid_authentication, record: user)
+        TC->>R: ErrorResponse.new(request, resource_class:, **failure)
+        TC-->>C: 401/400/422 { error, error_description, lockable?, confirmable? }
+    end
+```
+
+Key details:
+
+- The controller inherits from `Devise.api.config.base_controller.constantize` (default `::DeviseController`), so Devise's `resource_class` (derived from the route scope, e.g. `devise_for :users` → `User`) is available for free. CSRF verification is skipped; `wrap_parameters false`.
+- Services return `Success(token)` or `Failure(hash)` where the hash is `{ error: <symbol>, record: <model or nil> }` — splatted directly into `ErrorResponse.new`. The error symbol must exist in `ErrorResponse::ERROR_TYPES` and have a locale entry.
+- Only `info` runs `authenticate_devise_api_token!`. `revoke` and `refresh` look up the token themselves and respond based on what they find (`revoke` with an unknown token still returns `204`).
+- `refresh` looks tokens up **by `refresh_token` column**, everything else by `access_token` column — same extraction logic (`find_devise_api_token`), different lookup.
+
+Strong parameters live in `Devise::Api::TokenParams` (`app/controllers/concerns/devise/api/token_params.rb`): flat params are nested under the scope, then sanitized with `devise_parameter_sanitizer` (plus `sign_up.extra_fields`).
+
+## Token extraction
+
+`Controllers::Helpers#find_devise_api_token` honors `Devise.api.config.authorization.location`:
+
+- `:header` (default) — `request.headers['Authorization']`, stripping the `'Bearer '` scheme prefix (both header name and scheme configurable)
+- `:params` — `params['access_token']` (key configurable)
+- `:both` — params first, then header
+
+## Directory layout (engine-loaded vs require-loaded)
+
+```
+app/                                  # autoloaded via the engine
+  controllers/devise/api/tokens_controller.rb
+  models/devise/api/token.rb          # ActiveRecord model — autoloaded, never required from lib/ (see below)
+  services/devise/api/                # BaseService + 2 service namespaces
+lib/devise/api.rb                     # entry point: module registration, global config
+lib/devise/api/
+  configuration.rb                    # Dry::Configurable settings tree
+  controllers/helpers.rb              # mixed into ActionController
+  responses/{token,error}_response.rb # plain Ruby response builders
+  rails/{engine,routes}.rb
+  generators/install_generator.rb     # rails g devise_api:install
+  generators/templates/migration.rb.erb
+config/locales/en.yml                 # all user-facing strings (devise.api.error_response.*)
+spec/dummy/                           # Rails host app used by the test suite (boots on every supported Rails)
+```
+
+## Dependency notes
+
+- **dry-rb stack** (`dry-configurable`, `dry-initializer`, `dry-monads`, `dry-types`): configuration + service objects. The dry-types module is `Devise::Api::Types` (`lib/devise/api/types.rb`, `include Dry.Types()`); `BaseService::Types` aliases it so subclasses — including host-app services in other namespaces — can write `Types::Hash`. The gem defines no top-level `::Types` constant.
+- **devise** `>= 4.8` (4.8.0 added `Lockable#reset_failed_attempts!`, which `SignIn` calls): model registration, `find_for_authentication`, `valid_password?`, `friendly_token`, lockable/confirmable/trackable integration.
+- **railties / actionpack / activerecord** `>= 7.0`, Ruby `>= 3.1` — the whole range is exercised in CI (see [testing.md](testing.md)).
+
+---
+
+<!-- source: docs/analysis/security-review.md -->
+
+# Security Review
+
+Static review of the codebase as of `main` @ `bd49310` (v0.2.0, 2026-08), updated after the 2026-08 hardening pass. This is the working document for the "security hardening" milestone: each finding has an ID, severity, and remediation sketch. When a finding is fixed, move it to the *Resolved* section with the PR reference.
+
+Severity scale: **High** = practical account/session compromise under a realistic threat model; **Medium** = meaningful weakening of the security posture; **Low** = defense-in-depth / hardening; **Info** = document-and-accept candidates.
+
+## Open findings
+
+### SEC-8 · Info · No rate limiting
+The gem relies entirely on Devise `lockable` (if enabled) to slow credential stuffing; `sign_in`/`sign_up`/`refresh` are otherwise unthrottled. Out of scope to implement in-gem. The README "Security recommendations" section now recommends `rack-attack` (or equivalent) on the token endpoints; keeping open as Info in case in-gem throttling hooks are ever wanted.
+
+### SEC-9 · Info · `sign_up.extra_fields` is a mass-assignment and disclosure lever
+Fields listed there are both *writable at sign-up* and *echoed in every token/info response* (`TokenResponse#default_resource_owner`). A host app adding `:role` or `:admin` here creates a privilege-escalation hole. Warnings shipped 2026-08 in the README (config example + "Security recommendations"); keeping open as Info because the sharp edge itself remains.
+
+### SEC-10 · Info · Deliberate CSRF skip
+`skip_before_action :verify_authenticity_token` is correct for bearer-token endpoints; note that accepting tokens from params (`SEC-3`, opt-in since 1.0) is what keeps CSRF relevant — cookie-less bearer auth in the header is not CSRF-able.
+
+## Positive observations
+
+- Default generators use `Devise.friendly_token(60)` — ample entropy, URL-safe.
+- Password verification delegates to Devise (`valid_password?` is constant-time via `Devise.secure_compare` internally; lockable counters handled by `valid_for_authentication?`).
+- `dependent: :destroy` on the owner association prevents orphaned live tokens after account deletion.
+- Params are strictly `permit`ted from `authentication_keys` + Devise defaults + explicit config.
+- Sign-up wraps user+token creation in a transaction; do-notation failure unwinds roll it back.
+
+## Resolved
+
+### SEC-13 · High · Self-registration on models without `:registerable` — *resolved*
+Found while writing the multi-model guide (request probe): `POST /<scope>/tokens/sign_up` created accounts for any `devise :api` model, even one without Devise's `:registerable` module — e.g. an `Admin` model meant to have no sign up returned `201` and created an admin. Sign up now also requires `:registerable` (otherwise `sign_up_disabled`), matching Devise's registrations. Covered by `spec/requests/configuration_overrides_spec.rb`.
+
+### SEC-3 · Medium · Tokens accepted in URL params by default — *resolved in 1.0*
+`authorization.location` defaulted to `:both`, so `GET /users/tokens/info?access_token=…` worked and query-string tokens landed in server/proxy/CDN logs, browser history and `Referer` headers. The default is now `:header`; `:params`/`:both` remain available as an explicit opt-in. Covered by `spec/requests/authentication_spec.rb` (param ignored by default).
+
+### SEC-1 · High · Tokens stored in plaintext — *resolved (default on)*
+Tokens were stored raw, so anyone with read access to the table (backup leak, SQL injection elsewhere, SQL logs) held live bearer credentials. `api.hash_tokens` (default `true`) stores SHA-256 digests via `Devise::Api::TokenSecrets`; raw tokens are returned once at issuance and looked up by digest. Existing installs digest their rows in place with the `devise_api:upgrade` migration (sessions survive, chains stay linked). Also resolves SEC-6. Covered by `spec/devise/api/token_spec.rb` ("token hashing") and `spec/devise/api/generators/upgrade_generator_spec.rb`.
+
+### SEC-6 · Low · Token lookup is not constant-time — *resolved by SEC-1*
+Lookups now compare digests of the presented token, so response timing reveals nothing useful about stored tokens.
+
+### SEC-11 · High · Tokens kept working for inactive (locked/unconfirmed) owners — *resolved (default on)*
+Found in the 2026-12 analysis (request probe): after `lock_access!`, the owner's access token still authenticated (`200`) and `/refresh` minted new pairs; unconfirmed sign-ups received working tokens. Locking an account therefore did not end its API sessions. Fixed by `require_active_resource_owner` (default `true`): `authenticate_devise_api_token!` and `refresh` reject with `inactive_resource_owner`, and sign-up issues no token to a not-yet-active owner. Covered by `spec/requests/token_owner_state_and_scope_spec.rb`.
+
+### SEC-12 · Medium · No scope isolation between Devise models — *resolved*
+An `AdminUser` token was accepted by `GET /users/tokens/info` and refreshed by `POST /users/tokens/refresh`, and `authenticate_devise_api_token!` had no way to restrict the model. The token endpoints now enforce their route's scope, and the helper takes an optional scope (`authenticate_devise_api_token!(:admin_user)`). Covered by `spec/requests/token_owner_state_and_scope_spec.rb`.
+
+### SEC-2 · Medium · No refresh-token rotation invalidation or reuse detection — *resolved 2026-08 (opt-in)*
+`TokensService::Refresh` minted a new token but left the presented refresh token fully usable until its own TTL. Fixed with the OAuth2 Security BCP pattern behind `refresh_token.rotation_enabled` (default `false` for backward compatibility): each refresh revokes the presented token (same transaction as the mint), and presenting a rotated/revoked refresh token again revokes the whole token family (`Token#revoke_family!`) and returns `revoked_token`. Default `true` since 1.0. Covered by `spec/requests/refresh_token_rotation_spec.rb` and `spec/services/tokens_service/refresh_spec.rb`.
+
+### SEC-4 · Low · Token uniqueness not enforced by the database — *resolved 2026-08*
+The migration template now creates `unique: true` indexes on `access_token` and `refresh_token` (existing installs: add the migration listed in the CHANGELOG), and `TokensService::Create` rescues `ActiveRecord::RecordNotUnique` with a regenerate-and-retry (3 attempts). Covered by `spec/devise/api/token_spec.rb` ("database uniqueness") and `spec/services/tokens_service/create_spec.rb`.
+
+### SEC-5 · Low · Account enumeration via differentiated errors — *resolved 2026-08 (opt-in)*
+`paranoid` config flag (default `false`, mirroring Devise's `config.paranoid`): unknown accounts, wrong passwords, and locked/unconfirmed accounts all return the same generic `invalid_authentication` (401) with no lockable/confirmable details. Covered by `spec/requests/paranoid_mode_spec.rb`.
+
+### SEC-7 · Low · Lockable error payload aids brute-force pacing — *resolved 2026-08 (opt-in)*
+`error_response.verbose_account_state` config flag (default `true` for compatibility, recommended `false`): when disabled, the `lockable`/`confirmable` metadata blocks (`max_attempts`, `failed_attempts`, `locked_at`, `unlock_at`, …) are omitted from error responses. `paranoid` implies it. Covered by `spec/requests/paranoid_mode_spec.rb`.
+
+---
+
+<!-- source: UPGRADING.md -->
+
+# Upgrading devise-api
+
+## 0.x → 1.0
+
+1.0 is a major release with secure defaults. Work through this list in order; each item says what changed, why, and what to do. The full list of changes is in [CHANGELOG.md](CHANGELOG.md).
+
+### 1. Supported versions
+
+Ruby >= 3.1, Rails >= 7.0, Devise >= 4.8 (use Devise 5 on Rails 8). Upgrade those first.
+
+### 2. Generate and run the upgrade migrations
+
+```bash
+rails generate devise_api:upgrade
+rails db:migrate
+```
+
+Deploy the migrations **together with** devise-api 1.0. They are written for tables created by `devise_api:install` in 0.x.
+
+| Migration | What it does |
+|---|---|
+| `AddRefreshTokenExpiresInToDeviseApiTokens` | Adds `refresh_token_expires_in`: refresh-token lifetimes are snapshotted per row, so changing `refresh_token.expires_in` no longer re-times issued tokens. Existing rows stay `NULL` and keep following the config. |
+| `AddPersonalAccessTokensToDeviseApiTokens` | Adds `kind` (existing rows become `'session'`), `name`, `last_used_at`, and makes `expires_in` nullable, for personal access tokens. |
+| `HashDeviseApiTokens` | Replaces the stored raw tokens with their SHA-256 digests (1.0 hashes tokens by default). Existing sessions stay valid and refresh chains stay linked. **Run it exactly once** — digesting twice invalidates every token. Irreversible. |
+
+If you cannot run it yet, set `api.hash_tokens = false` to keep storing raw tokens, and plan the migration — plaintext storage means anyone who can read the table holds live credentials.
+
+### 3. Behavior changes to check in your app
+
+- **Tokens are hashed at rest.** `Devise::Api::Token#access_token` / `#refresh_token` now return digests. Read the raw value only right after issuance via `#plaintext_access_token` / `#plaintext_refresh_token`, and look tokens up with `Devise::Api::Token.find_by_access_token(raw)` / `.find_by_refresh_token(raw)` — never `find_by(access_token: raw)`. If you create tokens yourself (factories, seeds), assign `plaintext_access_token:` / `plaintext_refresh_token:` instead of the columns.
+- **Inactive owners are rejected.** Tokens of locked/unconfirmed owners (anything not `active_for_authentication?`) get `inactive_resource_owner` (401) and cannot be refreshed; sign-up of a not-yet-active owner returns no tokens. Opt out: `api.require_active_resource_owner = false`.
+- **Sign up requires `:registerable`.** `POST /<scope>/tokens/sign_up` now answers `sign_up_disabled` for models without Devise's `:registerable` module (previously any `devise :api` model was self-registrable). Add `:registerable` to models that should accept sign ups.
+- **Token endpoints enforce their Devise scope.** With several `devise :api` models, an `AdminUser` token no longer works on `/users/tokens/*`. Scope your own endpoints with `authenticate_devise_api_token!(:user)`.
+- **Tokens are only read from the `Authorization` header by default** (`authorization.location` was `:both`). Clients sending `?access_token=` must switch to the header, or set `api.authorization.location = :both` explicitly.
+- **Refresh token rotation is on by default** (`refresh_token.rotation_enabled` was `false`). Every refresh revokes the presented refresh token: clients must store the new `refresh_token` from each response, and replaying an old one revokes the whole session family. Opt out with `api.refresh_token.rotation_enabled = false`.
+- **`failed_attemps` removed** from lockable error payloads; read `failed_attempts`.
+- **`::Types` is gone.** Use `Devise::Api::Types` (inside `Devise::Api::BaseService` subclasses `Types::…` keeps working).
+- **422 status symbol.** `ErrorResponse#status` returns `:unprocessable_content` on Rack >= 3.1 (HTTP code unchanged).
