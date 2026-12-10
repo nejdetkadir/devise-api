@@ -5,6 +5,7 @@
 Work toward 1.0.0 — see [docs/roadmap.md](docs/roadmap.md).
 
 ### Added
+- `api.resource_owner_serializer` — shape the `resource_owner` object (and the `info` body) with a proc instead of prepending a response decorator
 - `user.create_devise_api_token!` — issue a token pair from server-side code (seeds, OmniAuth callbacks, tests); returns the token with its raw values
 - `Devise::Api::TestHelpers#devise_api_auth_headers` (`require 'devise/api/test_helpers'`) for host-app request/integration tests (RSpec and Minitest)
 - `sign_up` / `sign_in` honor Devise's parameter sanitizer: `devise_parameter_sanitizer.permit(:sign_up, keys: [...])` (and custom sanitizer classes) now work without subclassing the controller, and credentials may also be nested under the scope (`{ "user": { … } }`). Addresses #10, #32, #52

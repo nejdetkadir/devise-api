@@ -226,4 +226,28 @@ RSpec.describe Devise::Api::Responses::TokenResponse do
       expect(token_response.status).to eq(:ok)
     end
   end
+
+  context 'with a resource_owner_serializer' do
+    let(:request) { instance_double(ActionDispatch::Request) }
+
+    around do |example|
+      Devise.api.config.resource_owner_serializer = lambda { |owner, req|
+        { id: owner.id, label: owner.email.upcase, request_seen: req.equal?(request) }
+      }
+      example.run
+    ensure
+      Devise.api.config.resource_owner_serializer = nil
+    end
+
+    it 'shapes resource_owner in token bodies' do
+      body = described_class.new(request, token: token, action: :sign_in).body
+
+      expect(body[:resource_owner]).to eq(id: 1, label: 'TEST@DEVELOPMENT.COM', request_seen: true)
+      expect(body[:token]).to eq 'access_token'
+    end
+
+    it 'shapes the info body' do
+      expect(described_class.new(request, token: token, action: :info).body).to include(label: 'TEST@DEVELOPMENT.COM')
+    end
+  end
 end

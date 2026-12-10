@@ -74,7 +74,7 @@ Note the traits work by **backdating `created_at`** because all expiry math deri
 | Engine initializer (`filter_parameters`) | `spec/devise/api/engine_spec.rb` | ✅ |
 | Default + customized routes (`controllers:`, `path:`, `path_names:` overrides) | `spec/routing/*.rb` | ✅ |
 | Config defaults + overrides on fresh instances | `spec/devise/api/configuration_spec.rb` | ✅ |
-| Response classes (incl. locked/unconfirmed/bare-model variants, disabled refresh, extra_fields) | `spec/devise/api/responses/*_spec.rb` | ✅ |
+| Response classes (incl. locked/unconfirmed/bare-model variants, disabled refresh, extra_fields, `resource_owner_serializer`) | `spec/devise/api/responses/*_spec.rb` | ✅ |
 | **Service objects** (monad contract: `Success`/`Failure` per branch) | `spec/services/**` | ✅ |
 | Token model (`active?`, expiry incl. `expires_in_infinite`, generator collision retry, conditional validations, `revoke!`/`revoke_family!`, unique-index backstop, `#inspect` redaction) | `spec/devise/api/token_spec.rb` | ✅ |
 | Controller helpers (extraction rescue, invalid location `ArgumentError`, memoized refresh-token lookup) | `spec/devise/api/controllers/helpers_spec.rb` | ✅ |

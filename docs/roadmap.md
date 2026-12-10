@@ -102,4 +102,5 @@ Ordered so each step is a reviewable PR on green CI. ⚠️ = breaking (must app
 - M2-8 Hashed token storage (SEC-1) + `devise_api:upgrade` + UPGRADING.md — #66
 - M2-9 Secure defaults (header-only, rotation on), `failed_attemps` removed, refresh TTL snapshot (KI-8) — #67
 - M3-10 Honor `devise_parameter_sanitizer` (B5) — #68
-- M3-11 `create_devise_api_token!` + `Devise::Api::TestHelpers` — this PR
+- M3-11 `create_devise_api_token!` + `Devise::Api::TestHelpers` — #69
+- M3-12 `resource_owner_serializer` — this PR

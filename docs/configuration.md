@@ -38,6 +38,12 @@ Settings are read **at use time**, never cached at boot — changing them (e.g. 
 | `enabled` | `true` | `sign_up` action gate (→ `sign_up_disabled` error) |
 | `extra_fields` | `[]` | permitted sign-up params **and** extra keys in the `resource_owner` response object (both directions!). To permit without echoing, use `devise_parameter_sanitizer.permit(:sign_up, keys: [...])` — `Devise::Api::TokenParams` honors it |
 
+## `resource_owner_serializer`
+
+| Setting | Default | Consumed by |
+|---|---|---|
+| `resource_owner_serializer` | `nil` | `TokenResponse#default_resource_owner` — `->(resource_owner, request) { Hash }` replaces the `resource_owner` object in sign in / sign up / refresh bodies and the whole `info` body. `nil` renders `id, email, created_at, updated_at` + `sign_up.extra_fields`. `request` is `nil` when a response is built outside a controller. |
+
 ## `error_response`
 
 | Setting | Default | Consumed by |

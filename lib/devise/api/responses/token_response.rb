@@ -49,6 +49,9 @@ module Devise
         end
 
         def default_resource_owner
+          serializer = Devise.api.config.resource_owner_serializer
+          return serializer.call(resource_owner, request) if serializer
+
           keys_to_extract = %i[id email created_at updated_at]
           if Devise.api.config.sign_up.extra_fields.present?
             keys_to_extract |= Devise.api.config.sign_up.extra_fields.map(&:to_sym)
