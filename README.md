@@ -101,6 +101,9 @@ Every supported Rails line (7.0, 7.1, 7.2, 8.0, 8.1) runs the full test suite in
 
 ## Quick start
 
+> New to devise-api? The [Getting started tutorial](docs/tutorials/getting-started.md) walks through a complete API, including tests.
+
+
 **1. Install the gem**
 
 ```bash
@@ -324,7 +327,7 @@ get '/api/v1/orders', headers: devise_api_auth_headers(user)
 ```json
 {
   "error": "expired_token",
-  "error_description": ["Your token has expired. Please sign in again."]
+  "error_description": ["Token has expired"]
 }
 ```
 
@@ -395,7 +398,7 @@ Devise.setup do |config|
 end
 ```
 
-Settings are read at use time (never cached at boot), so changes take effect immediately — handy in tests. The full reference with types, defaults, and exactly which code consumes each setting is in [docs/configuration.md](docs/configuration.md).
+Most settings are read at use time, so changing them takes effect immediately (handy in tests). The exceptions are read once: `base_controller` (when `TokensController` loads), `base_token_model` (when the models load) and `password_reset.enabled` / `confirmation.enabled` (when routes are drawn) — set those in the initializer. The full reference with types, defaults, and exactly which code consumes each setting is in [docs/configuration.md](docs/configuration.md).
 
 ## Housekeeping
 
@@ -563,18 +566,14 @@ Service contracts (inputs, success/failure values, composition) are documented i
 
 ## Documentation
 
-The [`docs/`](docs/README.md) directory is the source of truth for how the gem works internally — written for contributors **and** AI coding agents, and kept in sync with the code by convention:
+Full documentation lives in [`docs/`](docs/README.md), organized as:
 
-| Document | Contents |
-|---|---|
-| [architecture.md](docs/architecture.md) | Component map, boot sequence, request lifecycle (with diagrams) |
-| [api-reference.md](docs/api-reference.md) | Every endpoint, payload, and the full error catalog |
-| [configuration.md](docs/configuration.md) | Every setting: type, default, and where it is consumed |
-| [data-model.md](docs/data-model.md) | `devise_api_tokens` schema, token state machine, refresh chains |
-| [services.md](docs/services.md) | Service-object contracts and composition |
-| [extending.md](docs/extending.md) | Supported customization points |
-| [testing.md](docs/testing.md) / [development.md](docs/development.md) | Test layout, dummy app, CI, release process |
-| [analysis/](docs/analysis/security-review.md) | Security review and vetted known-issues backlog |
+- **Tutorial:** [Getting started](docs/tutorials/getting-started.md) — from `rails new` to a tested, token-protected API.
+- **How-to guides:** [Pundit/`current_user`](docs/how-to/devise-helpers-and-authorization.md), [SPA & mobile clients](docs/how-to/spa-and-mobile-clients.md), [several Devise models](docs/how-to/multiple-devise-models.md), [2FA](docs/how-to/two-factor-authentication.md), [OmniAuth](docs/how-to/omniauth.md), [GraphQL](docs/how-to/graphql.md), [Action Cable](docs/how-to/action-cable.md), [rate limiting](docs/how-to/rate-limiting.md), migrating from [devise_token_auth](docs/how-to/migrate-from-devise-token-auth.md) or [devise-jwt](docs/how-to/migrate-from-devise-jwt.md).
+- **Reference:** [API & error catalog](docs/api-reference.md), [configuration](docs/configuration.md), [data model](docs/data-model.md), [services](docs/services.md), [extension points](docs/extending.md).
+- **Explanation:** [architecture](docs/architecture.md), [security review](docs/analysis/security-review.md).
+
+Using an AI coding assistant? Point it at [`llms.txt`](llms.txt) / [`llms-full.txt`](llms-full.txt) (the whole documentation in one file). Contributing with one? It should read [AGENTS.md](AGENTS.md).
 
 ## Development
 

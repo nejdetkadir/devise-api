@@ -1,0 +1,40 @@
+# devise-api
+
+> Token-based API authentication for Devise (Ruby on Rails engine gem). Add `devise :api` to a Devise model and `devise_for` draws sign up / sign in / refresh / revoke / info endpoints. Opaque access + refresh tokens stored as SHA-256 digests, refresh-token rotation with reuse detection, opt-in Warden strategy for `authenticate_user!` / `current_user`, personal access tokens, JSON password reset and confirmation. Ruby >= 3.1, Rails >= 7.0, Devise >= 4.8.
+
+Key facts for code generation:
+- Protect endpoints with `before_action :authenticate_devise_api_token!` (optionally scoped: `authenticate_devise_api_token!(:user)`) and read `current_devise_api_user`; or set `api.warden_strategy = true` and use Devise's `authenticate_user!` / `current_user`.
+- Clients send `Authorization: Bearer <token>`; the refresh token goes in the same header for `POST /<scope>/tokens/refresh`, and every refresh returns a new refresh token (rotation).
+- Configuration lives in `config/initializers/devise.rb` inside `config.api.configure do |api| ... end`.
+- Tokens are stored hashed: raw values exist only at issuance (`token.plaintext_access_token`); look tokens up with `Devise::Api::Token.find_by_access_token(raw)`.
+- Tests: `require 'devise/api/test_helpers'` and `devise_api_auth_headers(user)`.
+
+## Docs
+
+- [README](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/README.md): overview, quick start, endpoints, configuration block, security checklist
+- [Getting started](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/docs/tutorials/getting-started.md): step-by-step tutorial from rails new to tested endpoints
+- [API reference](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/docs/api-reference.md): endpoints, payloads, full error catalog with HTTP statuses
+- [Configuration](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/docs/configuration.md): every setting, default and consumer
+- [Data model](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/docs/data-model.md): token table, hashing, lifecycle, refresh chains, personal tokens, pruning
+- [Upgrading 0.x to 1.0](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/UPGRADING.md): breaking changes and upgrade migrations
+
+## How-to guides
+
+- [Devise helpers and authorization](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/docs/how-to/devise-helpers-and-authorization.md): current_user with Pundit, PaperTrail
+- [SPA and mobile clients](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/docs/how-to/spa-and-mobile-clients.md): token storage, single-flight refresh, error handling, CORS
+- [Several Devise models](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/docs/how-to/multiple-devise-models.md): scoped helpers, per-model behavior
+- [Two-factor authentication](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/docs/how-to/two-factor-authentication.md): authorize_token_issuance hook
+- [OmniAuth](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/docs/how-to/omniauth.md): issue tokens after a provider login
+- [GraphQL](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/docs/how-to/graphql.md): context with the authenticated user
+- [Action Cable](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/docs/how-to/action-cable.md): authenticate WebSocket connections
+- [Rate limiting](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/docs/how-to/rate-limiting.md): Rails rate_limit and rack-attack
+- [Migrate from devise_token_auth](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/docs/how-to/migrate-from-devise-token-auth.md)
+- [Migrate from devise-jwt](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/docs/how-to/migrate-from-devise-jwt.md)
+
+## Optional
+
+- [Full documentation in one file](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/llms-full.txt)
+- [Architecture](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/docs/architecture.md): components, boot sequence, request lifecycle
+- [Services](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/docs/services.md) and [extension points](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/docs/extending.md)
+- [Security review](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/docs/analysis/security-review.md)
+- [Contributor/agent manual](https://raw.githubusercontent.com/nejdetkadir/devise-api/main/AGENTS.md)

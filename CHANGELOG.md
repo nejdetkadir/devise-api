@@ -15,6 +15,10 @@ Work toward 1.0.0 — see [docs/roadmap.md](docs/roadmap.md).
 - `sign_up` / `sign_in` honor Devise's parameter sanitizer: `devise_parameter_sanitizer.permit(:sign_up, keys: [...])` (and custom sanitizer classes) now work without subclassing the controller, and credentials may also be nested under the scope (`{ "user": { … } }`). Addresses #10, #32, #52
 - `api.authorize_token_issuance` — a hook that can veto token issuance on sign in (after the password check), refresh and sign up, e.g. for a second factor. Return `true`, `false` (→ `token_issuance_denied`, 401) or your own error Symbol (401, translated via `devise.api.error_response.<symbol>` when defined). `SignIn`/`SignUp`/`Refresh` services accept an optional `request:`; `ErrorResponse.new` accepts `status:`
 
+### Documentation
+- Documentation restructured into a tutorial, how-to guides (Pundit/`current_user`, SPA & mobile clients, several Devise models, 2FA, OmniAuth, GraphQL, Action Cable, rate limiting, migrating from devise_token_auth and devise-jwt), reference and explanation pages
+- `AGENTS.md` for coding agents (`CLAUDE.md` imports it), `llms.txt` and a generated `llms-full.txt`, with CI checks for stale generated docs and broken links
+
 ### Security
 - **Breaking:** `sign_up` requires the model's `:registerable` Devise module; models without it (e.g. an `Admin`) answer `sign_up_disabled` instead of creating an account
 - **Breaking:** secure defaults — `authorization.location` defaults to `:header` (was `:both`; params-based tokens leak into logs) and `refresh_token.rotation_enabled` defaults to `true` (was `false`). Set them back explicitly if you need the old behavior

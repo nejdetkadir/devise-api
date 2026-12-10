@@ -108,4 +108,5 @@ Ordered so each step is a reviewable PR on green CI. ⚠️ = breaking (must app
 - M3-14 Opt-in Warden strategy (D3) — #72
 - M4-15 Personal access tokens (scopes deferred: hosts can branch on `token.personal?`; revisit after 1.0 feedback) — #73
 - M4-16 JSON password reset & confirmation endpoints — #74
-- SEC-13 (found during M5 docs work) Sign up requires `:registerable` — this PR
+- SEC-13 (found during M5 docs work) Sign up requires `:registerable` — #75
+- M5-17 Docs overhaul: Diátaxis structure, tutorial, 10 how-to guides, AGENTS.md, llms.txt / llms-full.txt + doc guard specs, drift fixes — this PR

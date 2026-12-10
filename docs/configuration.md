@@ -11,7 +11,11 @@ Devise.setup do |config|
 end
 ```
 
-Settings are read **at use time**, never cached at boot — changing them (e.g. in a test) takes effect immediately.
+Most settings are read **at use time** — changing them (e.g. in a test) takes effect immediately. Read once, so set them in the initializer:
+
+- `base_controller` — superclass of the controllers, resolved when they are first loaded;
+- `base_token_model` — class name used by associations, resolved when the models load;
+- `password_reset.enabled` / `confirmation.enabled` — consulted when routes are drawn.
 
 ## `access_token`
 

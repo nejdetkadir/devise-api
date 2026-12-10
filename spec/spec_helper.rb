@@ -10,6 +10,7 @@ require 'simplecov'
 SimpleCov.start do
   enable_coverage :branch
   add_filter %r{^/spec/}
+  add_filter %r{^/script/} # repository tooling, not gem code
   add_filter 'lib/devise/api/version.rb' # loaded by the gemspec before SimpleCov starts
   track_files '{app,lib}/**/*.rb'
   add_group 'Controllers', 'app/controllers'
