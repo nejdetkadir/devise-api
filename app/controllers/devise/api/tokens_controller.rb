@@ -3,6 +3,8 @@
 module Devise
   module Api
     class TokensController < Devise.api.config.base_controller.constantize
+      include Devise::Api::TokenParams
+
       wrap_parameters false
       skip_before_action :verify_authenticity_token, raise: false
       # Only tokens of this route's Devise scope are accepted (an AdminUser token is invalid on /users/tokens/*)
@@ -122,16 +124,6 @@ module Devise
         current_devise_api_refresh_token.revoke_family!
 
         render_error_response(error: :revoked_token)
-      end
-
-      def sign_up_params
-        params.permit(*Devise.api.config.sign_up.extra_fields, *resource_class.authentication_keys,
-                      *::Devise::ParameterSanitizer::DEFAULT_PERMITTED_ATTRIBUTES[:sign_up]).to_h
-      end
-
-      def sign_in_params
-        params.permit(*resource_class.authentication_keys,
-                      *::Devise::ParameterSanitizer::DEFAULT_PERMITTED_ATTRIBUTES[:sign_in]).to_h
       end
 
       def call_devise_trackable!(resource_owner)

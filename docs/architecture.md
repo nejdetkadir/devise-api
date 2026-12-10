@@ -111,6 +111,8 @@ Key details:
 - Only `info` runs `authenticate_devise_api_token!`. `revoke` and `refresh` look up the token themselves and respond based on what they find (`revoke` with an unknown token still returns `204`).
 - `refresh` looks tokens up **by `refresh_token` column**, everything else by `access_token` column — same extraction logic (`find_devise_api_token`), different lookup.
 
+Strong parameters live in `Devise::Api::TokenParams` (`app/controllers/concerns/devise/api/token_params.rb`): flat params are nested under the scope, then sanitized with `devise_parameter_sanitizer` (plus `sign_up.extra_fields`).
+
 ## Token extraction
 
 `Controllers::Helpers#find_devise_api_token` honors `Devise.api.config.authorization.location`:

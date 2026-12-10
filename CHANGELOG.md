@@ -5,6 +5,7 @@
 Work toward 1.0.0 — see [docs/roadmap.md](docs/roadmap.md).
 
 ### Added
+- `sign_up` / `sign_in` honor Devise's parameter sanitizer: `devise_parameter_sanitizer.permit(:sign_up, keys: [...])` (and custom sanitizer classes) now work without subclassing the controller, and credentials may also be nested under the scope (`{ "user": { … } }`). Closes #52; see #10, #32
 - `api.authorize_token_issuance` — a hook that can veto token issuance on sign in (after the password check), refresh and sign up, e.g. for a second factor. Return `true`, `false` (→ `token_issuance_denied`, 401) or your own error Symbol (401, translated via `devise.api.error_response.<symbol>` when defined). `SignIn`/`SignUp`/`Refresh` services accept an optional `request:`; `ErrorResponse.new` accepts `status:`
 
 ### Security

@@ -91,9 +91,11 @@ Source of truth: `ErrorResponse::ERROR_TYPES` + `#status`. Every symbol must hav
 
 ## Accepted parameters
 
-- **sign_in**: `resource_class.authentication_keys` (usually `email`) + Devise's default sign-in params (`password`, `remember_me`).
-- **sign_up**: authentication keys + Devise's default sign-up params (`password`, `password_confirmation`) + `Devise.api.config.sign_up.extra_fields`.
-- Params are `permit`ted then `.to_h` — anything else is dropped.
+Both actions go through Devise's parameter sanitizer (`devise_parameter_sanitizer`), exactly like Devise's own controllers:
+
+- **sign_in**: `devise_parameter_sanitizer.sanitize(:sign_in)` — authentication keys (usually `email`) + `password`, `remember_me`, plus anything added with `devise_parameter_sanitizer.permit(:sign_in, keys: [...])`.
+- **sign_up**: `devise_parameter_sanitizer.sanitize(:sign_up)` — authentication keys + `password`, `password_confirmation`, plus `permit(:sign_up, keys: [...])` additions — merged with `Devise.api.config.sign_up.extra_fields`.
+- Credentials may be sent at the top level (`{ "email": …, "password": … }`) or nested under the scope (`{ "user": { … } }`); top-level params are nested under the scope before sanitizing. Anything not permitted is dropped. Custom sanitizer classes (an overridden `devise_parameter_sanitizer`) apply too.
 
 ## Devise module interplay
 
