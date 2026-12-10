@@ -31,13 +31,16 @@ The custom controller should subclass `Devise::Api::TokensController` (the dummy
 Most apps only need `api.resource_owner_serializer` (see [configuration.md](configuration.md)). For anything else, response classes are plain Ruby — `prepend` a module (inside `config.to_prepare`, no manual `require` needed):
 
 ```ruby
-module Devise::Api::Responses::TokenResponseDecorator
-  def body
-    default_body.merge(roles: resource_owner.roles)
+# config/initializers/devise_api.rb
+module TokenResponseWithServerTime
+  def default_body
+    super.merge(server_time: Time.current)
   end
 end
 
-Devise::Api::Responses::TokenResponse.prepend Devise::Api::Responses::TokenResponseDecorator
+Rails.application.config.to_prepare do
+  Devise::Api::Responses::TokenResponse.prepend(TokenResponseWithServerTime)
+end
 ```
 
 Same pattern works for `ErrorResponse`. Useful methods to override: `body`, `default_body`, `default_resource_owner`, `status`.
