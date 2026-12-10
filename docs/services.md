@@ -4,7 +4,7 @@ All services live in `app/services/devise/api/` and inherit `Devise::Api::BaseSe
 
 - **dry-initializer** — declare inputs with `option :name, type: Types::X`
 - **dry-monads** — `Success` / `Failure` returns, do-notation (`yield another_service_call` unwraps a `Success` or short-circuits the whole `call` with the inner `Failure`)
-- a shared `Types` module (`include Dry.Types()`)
+- `Types` — `Devise::Api::Types` (`include Dry.Types()`), reachable as plain `Types::…` inside any `BaseService` subclass via the `BaseService::Types` alias (no top-level `::Types` is defined)
 
 ## Universal contract
 

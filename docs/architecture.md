@@ -140,6 +140,6 @@ spec/dummy/                           # Rails host app used by the test suite (b
 
 ## Dependency notes
 
-- **dry-rb stack** (`dry-configurable`, `dry-initializer`, `dry-monads`, `dry-types`): configuration + service objects. `BaseService` defines the shared `Types` module (`include Dry.Types()`).
+- **dry-rb stack** (`dry-configurable`, `dry-initializer`, `dry-monads`, `dry-types`): configuration + service objects. The dry-types module is `Devise::Api::Types` (`lib/devise/api/types.rb`, `include Dry.Types()`); `BaseService::Types` aliases it so subclasses — including host-app services in other namespaces — can write `Types::Hash`. The gem defines no top-level `::Types` constant.
 - **devise** `>= 4.8` (4.8.0 added `Lockable#reset_failed_attempts!`, which `SignIn` calls): model registration, `find_for_authentication`, `valid_password?`, `friendly_token`, lockable/confirmable/trackable integration.
 - **railties / actionpack / activerecord** `>= 7.0`, Ruby `>= 3.1` — the whole range is exercised in CI (see [testing.md](testing.md)).
