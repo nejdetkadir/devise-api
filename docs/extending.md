@@ -10,6 +10,10 @@ Most behavior is a config knob — TTLs, generators, header/param names, callbac
 
 `api.authorize_token_issuance` vetoes token issuance on sign in, sign up and refresh — the supported place for second-factor checks or custom account states (see README "Gate token issuance"). Prefer it over subclassing the controller.
 
+## 1c. Permitted parameters
+
+`Devise::Api::TokenParams` (included in `TokensController`) builds `sign_up_params` / `sign_in_params` with Devise's `devise_parameter_sanitizer`, so `devise_parameter_sanitizer.permit(...)` in a `configure_permitted_parameters` before-action — or a custom sanitizer class — works without subclassing. Override the two methods in a subclass only for logic the sanitizer cannot express.
+
 ## 2. Custom routes / controller per scope
 
 ```ruby

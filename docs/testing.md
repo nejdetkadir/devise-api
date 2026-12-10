@@ -66,6 +66,7 @@ Note the traits work by **backdating `created_at`** because all expiry math deri
 | Non-default config (disabled sign_up/refresh, extra_fields, `:header`/`:params`-only location, revoke failure) | `spec/requests/configuration_overrides_spec.rb` | ✅ |
 | Refresh-token rotation + family-revocation reuse detection (`rotation_enabled`) | `spec/requests/refresh_token_rotation_spec.rb` | ✅ |
 | Enumeration hardening (`paranoid`, `error_response.verbose_account_state`) | `spec/requests/paranoid_mode_spec.rb` | ✅ |
+| Devise parameter sanitizer (`permit(:sign_up, ...)` via dummy `ApplicationController`, nested params) | `spec/requests/parameter_sanitizer_spec.rb` | ✅ |
 | Token issuance gate (`authorize_token_issuance`: custom codes, i18n fallback, sign in/refresh/sign up) | `spec/requests/token_issuance_hook_spec.rb` | ✅ |
 | Inactive owners (`require_active_resource_owner`) + scope isolation (token endpoints, scoped helper via dummy `UserOnlyController`) | `spec/requests/token_owner_state_and_scope_spec.rb` | ✅ |
 | Engine initializer (`filter_parameters`) | `spec/devise/api/engine_spec.rb` | ✅ |

@@ -277,6 +277,7 @@ Devise.setup do |config|
     # Sign up
     api.sign_up.enabled = true
     api.sign_up.extra_fields = [] # e.g. %i[first_name last_name] — writable at sign-up AND echoed in responses
+                                  # (to only permit, use devise_parameter_sanitizer — see Customization)
 
     # Error responses
     api.error_response.verbose_account_state = true # false hides lockable/confirmable details from errors
@@ -336,6 +337,24 @@ The full threat-model review is in [docs/analysis/security-review.md](docs/analy
 Any other `active_for_authentication?` override on your model (e.g. a `suspended?` flag) is honored the same way. Set `api.require_active_resource_owner = false` to restore the pre-1.0 behavior.
 
 ## Customization
+
+### Permit extra sign-up / sign-in attributes
+
+Use Devise's standard parameter sanitizer — the token endpoints honor it:
+
+```ruby
+class ApplicationController < ActionController::API
+  before_action :configure_permitted_parameters, if: :devise_controller?
+
+  protected
+
+  def configure_permitted_parameters
+    devise_parameter_sanitizer.permit(:sign_up, keys: %i[username first_name])
+  end
+end
+```
+
+Clients can send attributes flat (`{ "email": …, "username": … }`) or nested (`{ "user": { … } }`). `api.sign_up.extra_fields` also permits fields **and** echoes them in `resource_owner` responses.
 
 ### Override the responses
 
