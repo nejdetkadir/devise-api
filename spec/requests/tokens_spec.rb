@@ -72,8 +72,8 @@ RSpec.describe Devise::Api::TokensController, type: :request do
 
       it 'creates a token' do
         expect(Devise::Api::Token.count).to eq(1)
-        expect(Devise::Api::Token.last.access_token).to eq(parsed_body.token)
-        expect(Devise::Api::Token.last.refresh_token).to eq(parsed_body.refresh_token)
+        expect(Devise::Api::Token.last.access_token).to eq(Devise::Api::Token.token_digest(parsed_body.token))
+        expect(Devise::Api::Token.last.refresh_token).to eq(Devise::Api::Token.token_digest(parsed_body.refresh_token))
         expect(Devise::Api::Token.last.expires_in).to eq 1.hour.to_i
         expect(Devise::Api::Token.last.resource_owner_id).to eq(User.last.id)
         expect(Devise::Api::Token.last.resource_owner_type).to eq('User')
@@ -332,7 +332,7 @@ RSpec.describe Devise::Api::TokensController, type: :request do
       let(:devise_api_token) { create(:devise_api_token, resource_owner: user) }
 
       before do
-        get info_user_tokens_path(access_token: devise_api_token.access_token), as: :json
+        get info_user_tokens_path(access_token: devise_api_token.plaintext_access_token), as: :json
       end
 
       it 'returns http success' do
@@ -492,7 +492,7 @@ RSpec.describe Devise::Api::TokensController, type: :request do
         allow(Devise.api.config.before_refresh).to receive(:call).and_call_original
         allow(Devise.api.config.after_successful_refresh).to receive(:call).and_call_original
 
-        post refresh_user_tokens_path(access_token: devise_api_token.refresh_token), as: :json
+        post refresh_user_tokens_path(access_token: devise_api_token.plaintext_refresh_token), as: :json
       end
 
       it 'returns http success' do
@@ -549,7 +549,7 @@ RSpec.describe Devise::Api::TokensController, type: :request do
       let(:devise_api_token) { build(:devise_api_token, resource_owner: user) }
 
       before do
-        post refresh_user_tokens_path(access_token: devise_api_token.refresh_token), as: :json
+        post refresh_user_tokens_path(access_token: devise_api_token.plaintext_refresh_token), as: :json
       end
 
       it 'returns http bad request' do
@@ -648,7 +648,7 @@ RSpec.describe Devise::Api::TokensController, type: :request do
       let(:devise_api_token) { create(:devise_api_token, resource_owner: user) }
 
       before do
-        post revoke_user_tokens_path(access_token: devise_api_token.access_token), as: :json
+        post revoke_user_tokens_path(access_token: devise_api_token.plaintext_access_token), as: :json
       end
 
       it 'returns http no content' do
@@ -686,7 +686,7 @@ RSpec.describe Devise::Api::TokensController, type: :request do
       let(:devise_api_token) { build(:devise_api_token, resource_owner: user) }
 
       before do
-        post revoke_user_tokens_path(access_token: devise_api_token.access_token), as: :json
+        post revoke_user_tokens_path(access_token: devise_api_token.plaintext_access_token), as: :json
       end
 
       it 'returns http no content' do

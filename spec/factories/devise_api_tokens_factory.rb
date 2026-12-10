@@ -3,8 +3,10 @@
 FactoryBot.define do
   factory :devise_api_token, class: 'Devise::Api::Token' do
     association :resource_owner, factory: :user
-    access_token { SecureRandom.hex(32) }
-    refresh_token { SecureRandom.hex(32) }
+    # Assigned through the plaintext writers so the stored columns hold digests (api.hash_tokens) and the raw
+    # values stay readable via #plaintext_access_token / #plaintext_refresh_token for building requests
+    plaintext_access_token { SecureRandom.hex(32) }
+    plaintext_refresh_token { SecureRandom.hex(32) }
     expires_in { 1.hour.to_i }
 
     trait :access_token_expired do

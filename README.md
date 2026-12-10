@@ -69,7 +69,7 @@ sequenceDiagram
     API-->>Client: 204 No Content
 ```
 
-Tokens are opaque random strings (`Devise.friendly_token` by default) persisted in a `devise_api_tokens` table with a polymorphic `resource_owner`, so one table serves any number of Devise scopes (`User`, `Customer`, …). A token is **active** only while it is neither expired nor revoked:
+Tokens are opaque random strings (`Devise.friendly_token` by default), stored as SHA-256 digests in a `devise_api_tokens` table with a polymorphic `resource_owner`, so one table serves any number of Devise scopes (`User`, `Customer`, …). A token is **active** only while it is neither expired nor revoked:
 
 ```mermaid
 stateDiagram-v2
@@ -153,6 +153,8 @@ curl -X POST http://localhost:3000/users/tokens/sign_in \
   "resource_owner": { "id": 1, "email": "test@example.com", "created_at": "...", "updated_at": "..." }
 }
 ```
+
+Upgrading from 0.x? Follow [UPGRADING.md](UPGRADING.md).
 
 ## Endpoints
 
@@ -279,6 +281,7 @@ Devise.setup do |config|
     # Error responses
     api.error_response.verbose_account_state = true # false hides lockable/confirmable details from errors
     api.paranoid = false # true makes unknown accounts indistinguishable from wrong passwords
+    api.hash_tokens = true # store SHA-256 digests; raw tokens are only returned once, at issuance
     api.require_active_resource_owner = true # only issue/accept tokens for owners Devise considers active
     api.authorize_token_issuance = ->(resource_owner, action, request) { true } # veto sign in/up/refresh (e.g. 2FA)
 
@@ -316,7 +319,7 @@ Recommended production settings and guardrails:
 - ✅ **Enable paranoid mode** (`api.paranoid = true`) to prevent account enumeration — unknown emails and wrong passwords return the same generic `invalid_authentication` error.
 - ✅ **Rate limit the token endpoints.** The gem does not throttle `sign_in`/`sign_up`/`refresh`; put [rack-attack](https://github.com/rack/rack-attack) or an equivalent in front of them. Devise `lockable` only slows per-account brute force.
 - ⚠️ **Audit `sign_up.extra_fields`.** Every listed field is mass-assignable at sign-up **and** echoed in every token/info response — never list privileged fields like `:role` or `:admin`.
-- ⚠️ **Keep token values out of logs.** The gem adds `access_token`, `refresh_token`, and `previous_refresh_token` to `filter_parameters` and filters the token model's `#inspect`, but raw SQL logging (e.g. debug log level in production) can still print token values.
+- ✅ **Tokens are hashed at rest** (`api.hash_tokens`, default on): the database only holds SHA-256 digests, so a leaked backup or SQL log does not hand out live sessions. Raw tokens exist only in the issuing response. Token params are also filtered from request logs and `#inspect`.
 
 The full threat-model review is in [docs/analysis/security-review.md](docs/analysis/security-review.md).
 

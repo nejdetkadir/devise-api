@@ -9,14 +9,24 @@ From the generator template (`lib/devise/api/generators/templates/migration.rb.e
 | Column | Type | Null | Index | Notes |
 |---|---|---|---|---|
 | `resource_owner_type` / `resource_owner_id` | string / fk | no | composite | polymorphic owner |
-| `access_token` | string | no | yes, **unique** | opaque token, stored **in plaintext** |
-| `refresh_token` | string | yes | yes, **unique** | `nil` when refresh disabled |
+| `access_token` | string | no | yes, **unique** | SHA-256 hex digest of the access token (raw value when `hash_tokens` is off) |
+| `refresh_token` | string | yes | yes, **unique** | digest of the refresh token; `nil` when refresh disabled |
 | `expires_in` | integer | no | — | access-token TTL in seconds, snapshotted at creation |
 | `revoked_at` | datetime | yes | — | non-nil ⇒ revoked |
-| `previous_refresh_token` | string | yes | yes | links a token to the refresh token it was minted from |
+| `previous_refresh_token` | string | yes | yes | the (digested) refresh token this row was minted from |
 | `created_at` / `updated_at` | datetime | no | — | expiry math is based on `created_at` |
 
 Uniqueness is enforced in three layers: unique DB indexes on `access_token`/`refresh_token` (the backstop), ActiveRecord uniqueness validations, and generate-and-retry loops (`generate_uniq_access_token` / `generate_uniq_refresh_token`). If a concurrent insert still hits the index, `TokensService::Create` rescues `ActiveRecord::RecordNotUnique` and retries with a fresh token (up to 3 attempts). Installs created before the unique indexes shipped should add them via migration (see CHANGELOG).
+
+## Token secrets at rest
+
+`Devise::Api::TokenSecrets` (included in `Token`) owns the hashing. With `api.hash_tokens` (default) the three token columns hold `OpenSSL::Digest::SHA256.hexdigest(raw)`:
+
+- Issue: `TokensService::Create` assigns `plaintext_access_token=` / `plaintext_refresh_token=`, which store the digest and keep the raw value in memory; `TokenResponse` reads `#plaintext_*`. A reloaded row no longer knows its raw tokens.
+- Look up: `Token.find_by_access_token(raw)` / `.find_by_refresh_token(raw)` digest first (used by the controller helpers). `find_by(access_token: raw)` finds nothing.
+- Chains keep working because `previous_refresh_token` is copied from the parent's (digested) `refresh_token` column.
+- Plain SHA-256 (no salt/HMAC) is enough because tokens are long random strings (60-char `friendly_token`), not guessable passwords; it is what makes indexed lookup possible.
+- Existing 0.x rows are digested in place by the `devise_api:upgrade` migration (see [UPGRADING.md](../UPGRADING.md)). `hash_tokens = false` keeps raw storage.
 
 ## Entity relationships
 

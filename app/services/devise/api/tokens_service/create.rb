@@ -38,10 +38,14 @@ module Devise
           end
         end
 
+        def token_model
+          Devise.api.config.base_token_model.constantize
+        end
+
         def params
           {
-            access_token: Devise.api.config.base_token_model.constantize.generate_uniq_access_token(resource_owner),
-            refresh_token: Devise.api.config.base_token_model.constantize.generate_uniq_refresh_token(resource_owner),
+            plaintext_access_token: token_model.generate_uniq_access_token(resource_owner),
+            plaintext_refresh_token: token_model.generate_uniq_refresh_token(resource_owner),
             expires_in: Devise.api.config.access_token.expires_in,
             revoked_at: nil,
             previous_refresh_token: previous_refresh_token

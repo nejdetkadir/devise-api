@@ -6,20 +6,10 @@ Severity scale: **High** = practical account/session compromise under a realisti
 
 ## Open findings
 
-### SEC-1 · High · Tokens stored in plaintext
-`devise_api_tokens.access_token` / `refresh_token` are stored as-is (`app/models/devise/api/token.rb`, migration template). Anyone with read access to the DB (backup leak, SQL injection elsewhere in the host app, log of the row) holds live bearer credentials for every active session.
-
-**Remediation:** store a digest (e.g. `SHA256`) and look up by digest; return the raw token only once at creation. Needs a migration path (dual-read window or forced re-login) and is a breaking change for host apps that query tokens directly — consider a `hash_token_secrets` config flag defaulting on in the next minor. This also resolves SEC-6.
-
-**Partial mitigation shipped (2026-08):** token values are now filtered from request logs (`filter_parameters` via the engine initializer) and from `Token#inspect` (`filter_attributes`), addressing GH-51. Raw SQL logging can still print values; digest storage remains the real fix.
-
 ### SEC-3 · Medium · Tokens accepted in URL params by default
 `authorization.location` defaults to `:both`, and `info` is a GET route — so `GET /users/tokens/info?access_token=…` is a documented usage. Query-string tokens end up in server/proxy/CDN access logs, browser history, and potentially `Referer` headers.
 
 **Remediation:** change the default to `:header` (breaking; needs a major-version changelog callout). **Interim (shipped 2026-08):** the README "Security recommendations" section now tells host apps to set `api.authorization.location = :header`, and token params are filtered from request logs. `:params`/`:both` remain opt-in-by-default until the next breaking release.
-
-### SEC-6 · Low · Token lookup is not constant-time
-`find_by(access_token: token)` compares via DB index. With 60-char `friendly_token` entropy the timing side channel is not practically exploitable, noted for completeness. Hashing tokens (SEC-1) makes this moot.
 
 ### SEC-8 · Info · No rate limiting
 The gem relies entirely on Devise `lockable` (if enabled) to slow credential stuffing; `sign_in`/`sign_up`/`refresh` are otherwise unthrottled. Out of scope to implement in-gem. The README "Security recommendations" section now recommends `rack-attack` (or equivalent) on the token endpoints; keeping open as Info in case in-gem throttling hooks are ever wanted.
@@ -39,6 +29,12 @@ Fields listed there are both *writable at sign-up* and *echoed in every token/in
 - Sign-up wraps user+token creation in a transaction; do-notation failure unwinds roll it back.
 
 ## Resolved
+
+### SEC-1 · High · Tokens stored in plaintext — *resolved (default on)*
+Tokens were stored raw, so anyone with read access to the table (backup leak, SQL injection elsewhere, SQL logs) held live bearer credentials. `api.hash_tokens` (default `true`) stores SHA-256 digests via `Devise::Api::TokenSecrets`; raw tokens are returned once at issuance and looked up by digest. Existing installs digest their rows in place with the `devise_api:upgrade` migration (sessions survive, chains stay linked). Also resolves SEC-6. Covered by `spec/devise/api/token_spec.rb` ("token hashing") and `spec/devise/api/generators/upgrade_generator_spec.rb`.
+
+### SEC-6 · Low · Token lookup is not constant-time — *resolved by SEC-1*
+Lookups now compare digests of the presented token, so response timing reveals nothing useful about stored tokens.
 
 ### SEC-11 · High · Tokens kept working for inactive (locked/unconfirmed) owners — *resolved (default on)*
 Found in the 2026-12 analysis (request probe): after `lock_access!`, the owner's access token still authenticated (`200`) and `/refresh` minted new pairs; unconfirmed sign-ups received working tokens. Locking an account therefore did not end its API sessions. Fixed by `require_active_resource_owner` (default `true`): `authenticate_devise_api_token!` and `refresh` reject with `inactive_resource_owner`, and sign-up issues no token to a not-yet-active owner. Covered by `spec/requests/token_owner_state_and_scope_spec.rb`.

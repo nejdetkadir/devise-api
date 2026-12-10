@@ -17,7 +17,7 @@ RSpec.describe Devise::Api::Controllers::Helpers do
       let(:devise_api_token) { create(:devise_api_token) }
 
       before do
-        allow(host).to receive(:find_devise_api_token).and_return(devise_api_token.refresh_token)
+        allow(host).to receive(:find_devise_api_token).and_return(devise_api_token.plaintext_refresh_token)
       end
 
       it 'returns the token record' do
@@ -53,7 +53,7 @@ RSpec.describe Devise::Api::Controllers::Helpers do
       let(:devise_api_token) { create(:devise_api_token) }
 
       before do
-        allow(host).to receive(:find_devise_api_token).and_return(devise_api_token.access_token)
+        allow(host).to receive(:find_devise_api_token).and_return(devise_api_token.plaintext_access_token)
       end
 
       it 'returns the resource owner' do
