@@ -1,18 +1,28 @@
 name: test
 
-on: [push]
+on:
+  push:
+    branches: [main]
+  pull_request:
 
 jobs:
   test:
     runs-on: ubuntu-latest
-    name: Ruby ${{ matrix.ruby }}
+    name: Ruby ${{ matrix.ruby }} / Rails ${{ matrix.rails }}
     strategy:
+      fail-fast: false
       matrix:
-        ruby:
-          - '3.2'
-          - '3.3'
-          - '3.4'
-          - '4.0'
+        # Every supported Rails line, with the oldest supported Ruby and devise covered at least once
+        # (see docs/testing.md). `Gemfile` is the default development bundle (latest Rails + devise).
+        include:
+          - { ruby: '3.1', rails: '7.0', gemfile: gemfiles/rails_7_0.gemfile }
+          - { ruby: '3.2', rails: '7.1', gemfile: gemfiles/rails_7_1.gemfile }
+          - { ruby: '3.3', rails: '7.2', gemfile: gemfiles/rails_7_2.gemfile }
+          - { ruby: '3.4', rails: '8.0', gemfile: gemfiles/rails_8_0.gemfile }
+          - { ruby: '3.4', rails: '8.1', gemfile: Gemfile }
+          - { ruby: '4.0', rails: '8.1', gemfile: Gemfile }
+    env:
+      BUNDLE_GEMFILE: ${{ github.workspace }}/${{ matrix.gemfile }}
 
     steps:
     - uses: actions/checkout@v4
@@ -20,10 +30,10 @@ jobs:
       uses: ruby/setup-ruby@v1
       with:
         ruby-version: ${{ matrix.ruby }}
-        bundler-cache: false
+        bundler-cache: true
 
-    - name: Install dependencies
-      run: bundle install
+    - name: Show resolved versions
+      run: bundle exec ruby -e 'puts "rails #{Gem.loaded_specs["rails"].version}, devise #{Gem.loaded_specs["devise"].version}"'
 
     - name: Run the tests
       run: bundle exec rake rspec

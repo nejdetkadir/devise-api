@@ -6,7 +6,7 @@ Token-based API authentication for [Devise](https://github.com/heartcombo/devise
 ![test](https://github.com/nejdetkadir/devise-api/actions/workflows/test.yml/badge.svg?branch=main)
 ![rubocop](https://github.com/nejdetkadir/devise-api/actions/workflows/rubocop.yml/badge.svg?branch=main)
 [![Ruby Style Guide](https://img.shields.io/badge/code_style-rubocop-brightgreen.svg)](https://github.com/rubocop/rubocop)
-![Ruby Version](https://img.shields.io/badge/ruby_version->=_2.7.0-blue.svg)
+![Ruby Version](https://img.shields.io/badge/ruby_version->=_3.1-blue.svg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 `devise-api` is a Rails engine that plugs into Devise's own extension mechanism. Add `:api` to your Devise model and you get sign-up, sign-in, token refresh, revocation, and an authenticated info endpoint — plus controller helpers (`authenticate_devise_api_token!`, `current_devise_api_user`) for protecting the rest of your API.
@@ -92,9 +92,11 @@ For the full component map and request lifecycle diagrams, see [docs/architectur
 
 | Dependency | Version |
 |---|---|
-| Ruby | >= 2.7 |
-| Rails | >= 6.0 |
-| Devise | >= 4.7.2 |
+| Ruby | >= 3.1 |
+| Rails | >= 7.0 |
+| Devise | >= 4.8 (use Devise 5 on Rails 8) |
+
+Every supported Rails line (7.0, 7.1, 7.2, 8.0, 8.1) runs the full test suite in CI.
 
 ## Quick start
 

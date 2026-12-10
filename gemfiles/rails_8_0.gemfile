@@ -1,0 +1,13 @@
+# frozen_string_literal: true
+
+# CI matrix entry: run with BUNDLE_GEMFILE=gemfiles/rails_8_0.gemfile (see docs/testing.md)
+source 'https://rubygems.org'
+
+gemspec path: '..'
+
+gem 'devise', '~> 5.0'
+gem 'rails', '~> 8.0.0'
+gem 'rspec-rails', '~> 8.0'
+gem 'sqlite3', '>= 2.1'
+
+eval_gemfile 'common.rb'

@@ -7,7 +7,7 @@ bin/setup            # bundle install (+ any local setup)
 bin/console          # IRB with the gem loaded
 ```
 
-Requirements: Ruby >= 2.7 (CI tests 2.7–3.2), Bundler. The test suite needs no external services (sqlite3 in-repo dummy app).
+Requirements: Ruby >= 3.1, Bundler. The default `Gemfile` targets the latest Rails + Devise (Rails 8.1 needs Ruby >= 3.2); older supported Rails lines have their own bundles in `gemfiles/` (see [testing.md](testing.md)). The test suite needs no external services (sqlite3 in-repo dummy app).
 
 ## Everyday commands
 
@@ -18,7 +18,7 @@ bundle exec rubocop              # lint only (or: bundle exec rubocop -a for saf
 bundle exec rubocop --config .rubocop.yml --parallel   # exactly what CI runs
 ```
 
-Style highlights (`.rubocop.yml`): target Ruby 2.7, single quotes, 120-char lines, `Style/Documentation` off, method/ABC limits at 30. The codebase currently has no `rubocop:disable` comments — prefer refactoring (extracted helpers, constants) over adding them.
+Style highlights (`.rubocop.yml`): target Ruby 3.1, single quotes, 120-char lines, `Style/Documentation` off, method/ABC limits at 30. The codebase currently has no `rubocop:disable` comments — prefer refactoring (extracted helpers, constants) over adding them.
 
 ## Repo conventions
 
@@ -29,16 +29,16 @@ Style highlights (`.rubocop.yml`): target Ruby 2.7, single quotes, 120-char line
 
 ## Versioning & release
 
-- Version constant: `lib/devise/api/version.rb` (currently `0.2.0`). SemVer intent; still pre-1.0 so minor bumps may break.
-- `CHANGELOG.md` exists but has not been maintained past the initial release — update it as part of any release work.
+- Version constant: `lib/devise/api/version.rb`. SemVer; 1.0 is planned in [roadmap.md](roadmap.md).
+- `CHANGELOG.md` is maintained per release (Keep a Changelog style) — every user-visible change adds an entry under *Unreleased*.
 - Release flow (maintainer): bump `version.rb` → update CHANGELOG → `bundle exec rake release` (tags, pushes, publishes to rubygems.org). Gem files are `git ls-files` minus `bin|test|spec|features` (see gemspec) — nothing in `spec/dummy` ships.
 
 ## CI
 
-Two workflows on every push, matrix over Ruby 3.2 / 3.3 / 3.4 / 4.0 (the development `Gemfile.lock` resolves to Rails 8.x, which needs Ruby >= 3.2; the gemspec still allows Ruby >= 2.7 for host apps):
+Two workflows, on pushes to `main` and on every pull request:
 
-- `test.yml` — `bundle install` + `bundle exec rake rspec`
-- `rubocop.yml` — `bundle exec rubocop --config .rubocop.yml --parallel`
+- `test.yml` — `bundle exec rake rspec` across the support matrix: Rails 7.0 (Ruby 3.1, Devise 4.8), 7.1 (Ruby 3.2, Devise 4.9), 7.2 (Ruby 3.3, Devise 5), 8.0 (Ruby 3.4, Devise 5) via `gemfiles/rails_*.gemfile`, plus the default `Gemfile` (Rails 8.1, Devise 5) on Ruby 3.4 and 4.0.
+- `rubocop.yml` — a single `bundle exec rubocop --config .rubocop.yml --parallel` job (Ruby 3.4, root `Gemfile`).
 
 SimpleCov coverage runs with the suite (95% line minimum enforced on full-suite runs — see [testing.md](testing.md)). No scheduled builds, no release automation.
 

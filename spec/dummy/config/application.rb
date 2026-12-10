@@ -11,7 +11,8 @@ Bundler.require(*Rails.groups)
 module Dummy
   class Application < Rails::Application
     # Initialize configuration defaults for originally generated Rails version.
-    config.load_defaults 8.1
+    # Follow whichever supported Rails version the current gemfile resolves (CI runs 7.0 through 8.1)
+    config.load_defaults "#{Rails::VERSION::MAJOR}.#{Rails::VERSION::MINOR}"
 
     # Configuration for the application, engines, and railties goes here.
     #

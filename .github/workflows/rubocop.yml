@@ -1,29 +1,22 @@
 name: rubocop
 
-on: [push]
+on:
+  push:
+    branches: [main]
+  pull_request:
 
 jobs:
-  test:
+  rubocop:
     runs-on: ubuntu-latest
-    name: Ruby ${{ matrix.ruby }}
-    strategy:
-      matrix:
-        ruby:
-          - '3.2'
-          - '3.3'
-          - '3.4'
-          - '4.0'
+    name: RuboCop
 
     steps:
     - uses: actions/checkout@v4
     - name: Set up Ruby
       uses: ruby/setup-ruby@v1
       with:
-        ruby-version: ${{ matrix.ruby }}
-        bundler-cache: false
-
-    - name: Install dependencies
-      run: bundle install
+        ruby-version: '3.4'
+        bundler-cache: true
 
     - name: Run the rubocop
       run: bundle exec rubocop --config .rubocop.yml --parallel
