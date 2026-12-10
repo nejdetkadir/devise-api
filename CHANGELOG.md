@@ -4,6 +4,9 @@
 
 Work toward 1.0.0 — see [docs/roadmap.md](docs/roadmap.md).
 
+### Added
+- `api.authorize_token_issuance` — a hook that can veto token issuance on sign in (after the password check), refresh and sign up, e.g. for a second factor. Return `true`, `false` (→ `token_issuance_denied`, 401) or your own error Symbol (401, translated via `devise.api.error_response.<symbol>` when defined). `SignIn`/`SignUp`/`Refresh` services accept an optional `request:`; `ErrorResponse.new` accepts `status:`
+
 ### Security
 - **Breaking:** tokens of resource owners that are not `active_for_authentication?` (locked, unconfirmed outside `allow_unconfirmed_access_for`, or any host override) are now rejected with the new `inactive_resource_owner` error (401) and can no longer be refreshed. Sign-up of a not-yet-active owner returns `201` with the resource owner and `confirmable` notice but no tokens. Opt out with `api.require_active_resource_owner = false`
 - **Breaking:** the `/<scope>/tokens/*` endpoints only accept tokens of their own Devise scope (an `AdminUser` token is rejected on `/users/tokens/info` and `/users/tokens/refresh`, and ignored by `/users/tokens/revoke`). `authenticate_devise_api_token!` accepts an optional scope (`:user` or a model class) to do the same on your endpoints

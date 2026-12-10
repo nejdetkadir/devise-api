@@ -29,6 +29,10 @@ graph LR
     Revoke
 ```
 
+## Token issuance gate
+
+`BaseService#authorize_token_issuance(resource_owner, action, request)` (private) wraps `Devise.api.config.authorize_token_issuance`: `Success(resource_owner)` when the proc returns `true`, otherwise `Failure(error: <symbol or :token_issuance_denied>, record: nil, status: :unauthorized)`. `SignIn`, `SignUp` and `Refresh` accept an optional `request:` option (the controller passes it) and call the gate before creating a token. `ErrorResponse.new` accepts the `status:` override carried by that failure.
+
 ## ResourceOwnerService
 
 ### `Authenticate`
@@ -38,7 +42,7 @@ graph LR
 
 ### `SignIn`
 - **Inputs:** `params`, `resource_class`
-- **Logic:** `Authenticate` → `TokensService::Create`; resets lockable failed attempts on success.
+- **Logic:** `Authenticate` → token issuance gate (`:sign_in`) → `TokensService::Create`; resets lockable failed attempts on success.
 - **Success:** the new `Devise::Api::Token`. **Failures:** propagated from children.
 
 ### `SignUp`
@@ -55,7 +59,7 @@ graph LR
 
 ### `Refresh`
 - **Inputs:** `devise_api_token` (typed `Types.Instance(<base_token_model>)` — resolved at class load), `resource_owner` (defaults to the token's owner)
-- **Logic:** reject if `refresh_token_expired?` → `Create` with `previous_refresh_token` set. With `refresh_token.rotation_enabled`, the new token is minted and the presented token revoked in one transaction (a `Create` failure rolls back and leaves the presented token untouched); otherwise the old token is **not** revoked.
+- **Logic:** reject if `refresh_token_expired?` → token issuance gate (`:refresh`) → `Create` with `previous_refresh_token` set. With `refresh_token.rotation_enabled`, the new token is minted and the presented token revoked in one transaction (a `Create` failure rolls back and leaves the presented token untouched); otherwise the old token is **not** revoked.
 - **Failures:** `:expired_refresh_token` or propagated.
 
 ### `Revoke`

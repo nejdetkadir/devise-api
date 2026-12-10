@@ -21,6 +21,7 @@ RSpec.describe Devise::Api::Responses::ErrorResponse do
         devise_api_token_revoke_error
         invalid_authentication
         inactive_resource_owner
+        token_issuance_denied
       ]
     end
 

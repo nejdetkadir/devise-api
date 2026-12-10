@@ -6,9 +6,12 @@ module Devise
       class Refresh < Devise::Api::BaseService
         option :devise_api_token, type: Types.Instance(Devise.api.base_token_model.constantize)
         option :resource_owner, default: proc { devise_api_token.resource_owner }
+        option :request, optional: true
 
         def call
           return Failure(error: :expired_refresh_token) if devise_api_token.refresh_token_expired?
+
+          yield authorize_token_issuance(resource_owner, :refresh, request)
           return create_devise_api_token unless Devise.api.config.refresh_token.rotation_enabled
 
           create_devise_api_token_with_rotation

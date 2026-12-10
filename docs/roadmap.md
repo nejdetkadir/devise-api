@@ -97,4 +97,5 @@ Ordered so each step is a reviewable PR on green CI. ⚠️ = breaking (must app
 - M1-2 Fix early ActiveRecord load (B1) — #61
 - M1-3 Packaging & Rack 422 warning (B7, B8) — #62
 - M1-4 Namespace dry-types (B10) — #63
-- M2-5 + M2-6 Reject inactive owners (B2) and enforce scope isolation (B3) — this PR
+- M2-5 + M2-6 Reject inactive owners (B2) and enforce scope isolation (B3) — #64
+- M2-7 Token issuance hook (B6) — this PR

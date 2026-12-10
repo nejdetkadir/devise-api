@@ -6,6 +6,10 @@ Supported ways for a host app to change behavior, ordered from lightest to heavi
 
 Most behavior is a config knob — TTLs, generators, header/param names, callbacks, sign-up fields. See [configuration.md](configuration.md). The `before_*` / `after_successful_*` procs cover most "hook into the flow" needs without subclassing.
 
+## 1b. Token issuance gate
+
+`api.authorize_token_issuance` vetoes token issuance on sign in, sign up and refresh — the supported place for second-factor checks or custom account states (see README "Gate token issuance"). Prefer it over subclassing the controller.
+
 ## 2. Custom routes / controller per scope
 
 ```ruby
