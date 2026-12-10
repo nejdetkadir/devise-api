@@ -105,4 +105,5 @@ Ordered so each step is a reviewable PR on green CI. ⚠️ = breaking (must app
 - M3-11 `create_devise_api_token!` + `Devise::Api::TestHelpers` — #69
 - M3-12 `resource_owner_serializer` — #70
 - M3-13 Token pruning (B9) — #71
-- M3-14 Opt-in Warden strategy (D3) — this PR
+- M3-14 Opt-in Warden strategy (D3) — #72
+- M4-15 Personal access tokens (scopes deferred: hosts can branch on `token.personal?`; revisit after 1.0 feedback) — this PR

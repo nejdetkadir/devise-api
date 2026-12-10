@@ -15,7 +15,7 @@ module Devise
         def authenticate_devise_api_token!(scope = nil)
           token = current_devise_api_token
           error = devise_api_token_error(token, scope)
-          return if error.nil?
+          return record_devise_api_token_use(token) if error.nil?
 
           record = error == :inactive_resource_owner ? token.resource_owner : nil
           error_response = Devise::Api::Responses::ErrorResponse.new(request, error: error, record: record,

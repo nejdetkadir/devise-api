@@ -20,6 +20,7 @@ Deploy the migrations **together with** devise-api 1.0. They are written for tab
 | Migration | What it does |
 |---|---|
 | `AddRefreshTokenExpiresInToDeviseApiTokens` | Adds `refresh_token_expires_in`: refresh-token lifetimes are snapshotted per row, so changing `refresh_token.expires_in` no longer re-times issued tokens. Existing rows stay `NULL` and keep following the config. |
+| `AddPersonalAccessTokensToDeviseApiTokens` | Adds `kind` (existing rows become `'session'`), `name`, `last_used_at`, and makes `expires_in` nullable, for personal access tokens. |
 | `HashDeviseApiTokens` | Replaces the stored raw tokens with their SHA-256 digests (1.0 hashes tokens by default). Existing sessions stay valid and refresh chains stay linked. **Run it exactly once** — digesting twice invalidates every token. Irreversible. |
 
 If you cannot run it yet, set `api.hash_tokens = false` to keep storing raw tokens, and plan the migration — plaintext storage means anyone who can read the table holds live credentials.

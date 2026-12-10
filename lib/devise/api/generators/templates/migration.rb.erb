@@ -9,8 +9,11 @@ class CreateDeviseApiTables < ActiveRecord::Migration<%= migration_version %>
       t.belongs_to :resource_owner, null: false, polymorphic: true, index: true, type: foreign_key_type
       t.string :access_token, null: false, index: { unique: true }
       t.string :refresh_token, null: true, index: { unique: true }
-      t.integer :expires_in, null: false
+      t.integer :expires_in, null: true # NULL only for personal tokens that never expire
       t.integer :refresh_token_expires_in, null: true
+      t.string :kind, null: false, default: 'session' # 'session' (sign in/up/refresh) or 'personal'
+      t.string :name, null: true
+      t.datetime :last_used_at, null: true
       t.datetime :revoked_at, null: true
       t.string :previous_refresh_token, null: true, index: true
 

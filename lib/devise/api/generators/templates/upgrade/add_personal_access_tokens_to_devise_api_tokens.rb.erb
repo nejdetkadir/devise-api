@@ -1,0 +1,13 @@
+# frozen_string_literal: true
+
+# devise-api 1.0 personal access tokens live in the same table: `kind` tells them apart from session tokens,
+# `name` labels them, `last_used_at` records use, and `expires_in` becomes nullable (personal tokens may never
+# expire). Existing rows become 'session' tokens.
+class AddPersonalAccessTokensToDeviseApiTokens < ActiveRecord::Migration<%= migration_version %>
+  def change
+    add_column :devise_api_tokens, :kind, :string, null: false, default: 'session'
+    add_column :devise_api_tokens, :name, :string, null: true
+    add_column :devise_api_tokens, :last_used_at, :datetime, null: true
+    change_column_null :devise_api_tokens, :expires_in, true
+  end
+end

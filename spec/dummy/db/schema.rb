@@ -12,7 +12,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.0].define(version: 20_261_211_000_001) do
+ActiveRecord::Schema[7.0].define(version: 20_261_211_000_002) do
   create_table 'admin_users', force: :cascade do |t|
     t.string 'email', default: '', null: false
     t.string 'encrypted_password', default: '', null: false
@@ -26,8 +26,11 @@ ActiveRecord::Schema[7.0].define(version: 20_261_211_000_001) do
     t.integer 'resource_owner_id', null: false
     t.string 'access_token', null: false
     t.string 'refresh_token'
-    t.integer 'expires_in', null: false
+    t.integer 'expires_in'
     t.integer 'refresh_token_expires_in'
+    t.string 'kind', default: 'session', null: false
+    t.string 'name'
+    t.datetime 'last_used_at'
     t.datetime 'revoked_at'
     t.string 'previous_refresh_token'
     t.datetime 'created_at', null: false

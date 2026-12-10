@@ -46,6 +46,15 @@ module Devise
 
         raise ActiveRecord::RecordInvalid, result.failure[:record]
       end
+
+      # Issues a personal access token: named, not refreshable, valid for expires_in (seconds or a Duration) or
+      # forever when nil. Returns the token with #plaintext_access_token set — show it to the user once; it is
+      # stored hashed. List with `access_tokens.personal`, revoke with `token.revoke!`.
+      def create_devise_api_personal_token!(name:, expires_in: nil)
+        token_model = Devise.api.config.base_token_model.constantize
+        access_tokens.create!(kind: 'personal', name: name, expires_in: expires_in&.to_i,
+                              plaintext_access_token: token_model.generate_uniq_access_token(self))
+      end
     end
   end
 

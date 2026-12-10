@@ -28,6 +28,13 @@ RSpec.describe Devise::Api::Generators::UpgradeGenerator do
     expect(File.read(path)).to include('add_column :devise_api_tokens, :refresh_token_expires_in, :integer, null: true')
   end
 
+  it 'creates the personal access token migration' do
+    path = Dir.glob(File.join(destination, 'db/migrate/*_add_personal_access_tokens_to_devise_api_tokens.rb')).first
+
+    expect(File.read(path)).to include("add_column :devise_api_tokens, :kind, :string, null: false, default: 'session'")
+    expect(File.read(path)).to include('change_column_null :devise_api_tokens, :expires_in, true')
+  end
+
   describe 'running the hashing migration on rows stored by devise-api 0.x' do
     let(:user) { create(:user) }
     let(:legacy_rows) do

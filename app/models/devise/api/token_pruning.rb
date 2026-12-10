@@ -41,7 +41,9 @@ module Devise
 
         def lifetime_groups
           has_refresh = Arel.sql('CASE WHEN refresh_token IS NULL THEN 0 ELSE 1 END')
-          distinct.pluck(:expires_in, :refresh_token_expires_in, has_refresh).map do |expires_in, snapshot, flag|
+          # expires_in NULL = a personal token that never expires: never a prune candidate
+          where.not(expires_in: nil).distinct.pluck(:expires_in, :refresh_token_expires_in, has_refresh)
+               .map do |expires_in, snapshot, flag|
             [expires_in, snapshot, flag.to_i == 1]
           end
         end

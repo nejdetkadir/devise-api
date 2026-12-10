@@ -48,6 +48,7 @@ Supporting pieces:
 - **Token authentication** — `lib/devise/api/token_authentication.rb` holds extraction + validation shared by the helpers and the opt-in Warden strategy `lib/devise/api/strategies/token.rb` (`api.warden_strategy`, inert by default).
 - **Controller helpers** — `lib/devise/api/controllers/helpers.rb` is included into all of ActionController on load: `authenticate_devise_api_token!`, `current_devise_api_token`, `current_devise_api_user`. Token extraction honors `authorization.location` (`:header`, `:params`, `:both`).
 - **Devise module** — `Devise::Models::Api` in `lib/devise/api.rb` adds the `access_tokens` association, `#create_devise_api_token!` (server-side issuance) and `supported_devise_modules`; the codebase checks that inquiry to conditionally support optional Devise modules (trackable, lockable, confirmable).
+- **Personal access tokens** — `Devise::Api::PersonalTokens` (`kind: 'personal'` rows in the same table; `create_devise_api_personal_token!` on the `:api` module).
 - **Pruning** — `Devise::Api::TokenPruning` (`Token.prune!`, `rake devise_api:tokens:prune` from `lib/tasks/devise_api.rake`, loaded by the engine).
 - **Test helpers** — `lib/devise/api/test_helpers.rb` (`devise_api_auth_headers`) is public API for host-app tests and is used by this suite too.
 - **Generator** — `rails generate devise_api:install` (`lib/devise/api/generators/install_generator.rb`) copies the migration template and locale file into the host app.
