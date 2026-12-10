@@ -88,4 +88,10 @@ Revoking (`TokensService::Revoke`) only stamps `revoked_at` on the *presented ac
 
 ## Cleanup
 
-Nothing prunes dead rows. Expired/revoked tokens accumulate until the resource owner is destroyed (`dependent: :destroy`). Host apps that care should add their own sweep job (candidate future feature).
+Dead rows are only removed when you prune them (or when the owner is destroyed — `dependent: :destroy`). `Devise::Api::Token.prune!` (`Devise::Api::TokenPruning`) / `rake devise_api:tokens:prune` delete rows whose access token **and** refresh token (if any) are past their lifetimes:
+
+- lifetimes come from each row's `expires_in` / `refresh_token_expires_in` snapshots (config fallback for pre-1.0 rows); owners for whom an `expires_in_infinite` proc returns true are skipped;
+- revoked rows are kept until their refresh lifetime passes, because refresh-token reuse detection relies on finding them;
+- the query is portable SQL (one `created_at` cutoff per distinct lifetime group) and deletes in batches (`batch_size:`) without callbacks.
+
+Schedule it (cron, `solid_queue` recurring task, sidekiq-cron, …), e.g. daily.

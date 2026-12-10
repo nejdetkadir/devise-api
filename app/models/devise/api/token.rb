@@ -9,6 +9,7 @@ module Devise
       self.table_name = 'devise_api_tokens'
 
       include TokenSecrets
+      include TokenPruning
 
       # Redact raw token secrets from #inspect / pretty_print output (see also the
       # devise.api.filter_parameters engine initializer for request-log filtering)

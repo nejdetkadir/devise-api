@@ -29,6 +29,7 @@ Token-based API authentication for [Devise](https://github.com/heartcombo/devise
 - [Protecting your own endpoints](#protecting-your-own-endpoints)
 - [Response payloads](#response-payloads)
 - [Configuration](#configuration)
+- [Housekeeping](#housekeeping)
 - [Security checklist](#security-checklist)
 - [Devise module compatibility](#devise-module-compatibility)
 - [Customization](#customization)
@@ -336,6 +337,16 @@ end
 ```
 
 Settings are read at use time (never cached at boot), so changes take effect immediately — handy in tests. The full reference with types, defaults, and exactly which code consumes each setting is in [docs/configuration.md](docs/configuration.md).
+
+## Housekeeping
+
+Expired and revoked token rows stay in `devise_api_tokens` until you prune them. Schedule this (daily is plenty):
+
+```bash
+bin/rails devise_api:tokens:prune   # or Devise::Api::Token.prune! from a job
+```
+
+It only deletes rows whose access **and** refresh tokens have both expired (revoked rows are kept that long for refresh-token reuse detection) and never touches owners with infinite lifetimes.
 
 ## Security checklist
 

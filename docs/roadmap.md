@@ -103,4 +103,5 @@ Ordered so each step is a reviewable PR on green CI. ⚠️ = breaking (must app
 - M2-9 Secure defaults (header-only, rotation on), `failed_attemps` removed, refresh TTL snapshot (KI-8) — #67
 - M3-10 Honor `devise_parameter_sanitizer` (B5) — #68
 - M3-11 `create_devise_api_token!` + `Devise::Api::TestHelpers` — #69
-- M3-12 `resource_owner_serializer` — this PR
+- M3-12 `resource_owner_serializer` — #70
+- M3-13 Token pruning (B9) — this PR
