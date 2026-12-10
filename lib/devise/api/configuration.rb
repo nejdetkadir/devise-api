@@ -31,6 +31,15 @@ module Devise
       # nil (default) renders id, email, created_at, updated_at plus sign_up.extra_fields.
       setting :resource_owner_serializer, default: nil, reader: true
 
+      # JSON endpoints for Devise :recoverable / :confirmable models, drawn under /<scope>/tokens (opt-in)
+      setting :password_reset, reader: true do
+        setting :enabled, default: false, reader: true
+      end
+
+      setting :confirmation, reader: true do
+        setting :enabled, default: false, reader: true
+      end
+
       setting :authorization, reader: true do
         setting :key, default: 'Authorization', reader: true
         setting :scheme, default: 'Bearer', reader: true

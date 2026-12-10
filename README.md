@@ -199,6 +199,24 @@ Rails.application.routes.draw do
 end
 ```
 
+### Password reset & confirmation over JSON (opt-in)
+
+For `:recoverable` / `:confirmable` models, enable JSON endpoints next to the token endpoints:
+
+```ruby
+api.password_reset.enabled = true
+api.confirmation.enabled = true
+```
+
+| Verb | Path | Purpose |
+|---|---|---|
+| `POST` | `/users/tokens/password_reset` | Email reset instructions (`{ "email": … }`) → `202` (always `202` when paranoid) |
+| `PUT` | `/users/tokens/password_reset` | `{ reset_password_token, password, password_confirmation }` → new token pair (`200`), or `204` when Devise's `sign_in_after_reset_password` is off. Revokes the user's existing session tokens |
+| `POST` | `/users/tokens/confirmation` | Resend confirmation instructions → `202` |
+| `PUT` | `/users/tokens/confirmation` | `{ confirmation_token }` → `200` with the resource owner (sign in afterwards, like Devise) |
+
+The emails are Devise's own; for an SPA or mobile app, point the links in `devise/mailer/reset_password_instructions` / `confirmation_instructions` at your frontend (which then calls these endpoints) instead of Devise's HTML routes — e.g. `"#{ENV['FRONTEND_URL']}/reset-password?token=#{@token}"`.
+
 ## Protecting your own endpoints
 
 The gem mixes three helpers into **every** controller:
@@ -310,7 +328,7 @@ get '/api/v1/orders', headers: devise_api_auth_headers(user)
 }
 ```
 
-Common error types: `invalid_authentication` (401), `invalid_token` (401), `inactive_resource_owner` (401), `token_issuance_denied` (401), `expired_token` (401), `revoked_token` (401), `expired_refresh_token` (401), `invalid_refresh_token` (400), `sign_up_disabled` (400), `resource_owner_create_error` (422). The complete catalog — every type, status, and trigger — lives in [docs/api-reference.md](docs/api-reference.md).
+Common error types: `invalid_authentication` (401), `invalid_token` (401), `inactive_resource_owner` (401), `token_issuance_denied` (401), `password_reset_error` (422), `confirmation_error` (422), `expired_token` (401), `revoked_token` (401), `expired_refresh_token` (401), `invalid_refresh_token` (400), `sign_up_disabled` (400), `resource_owner_create_error` (422). The complete catalog — every type, status, and trigger — lives in [docs/api-reference.md](docs/api-reference.md).
 
 ## Configuration
 
@@ -334,6 +352,10 @@ Devise.setup do |config|
 
     # Responses
     api.resource_owner_serializer = nil # ->(resource_owner, request) { {...} } shapes `resource_owner`
+
+    # JSON account endpoints (:recoverable / :confirmable models)
+    api.password_reset.enabled = false
+    api.confirmation.enabled = false
 
     # Sign up
     api.sign_up.enabled = true

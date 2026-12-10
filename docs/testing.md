@@ -68,6 +68,7 @@ Note the traits work by **backdating `created_at`** because all expiry math deri
 | Refresh-token rotation + family-revocation reuse detection (`rotation_enabled`) | `spec/requests/refresh_token_rotation_spec.rb` | ✅ |
 | Enumeration hardening (`paranoid`, `error_response.verbose_account_state`) | `spec/requests/paranoid_mode_spec.rb` | ✅ |
 | Opt-in Warden strategy (`authenticate_user!`/`current_user` via dummy `DeviseHelpersController`; no session, no trackable, scope/expiry/inactive) | `spec/requests/warden_strategy_spec.rb` | ✅ |
+| JSON password reset / confirmation (routes per module, paranoid, session revocation, unlock, Devise `sign_in_after_reset_password`, gate) | `spec/requests/account_endpoints_spec.rb` | ✅ |
 | Personal access tokens (issue, expiry/never, no refresh, revoke, `last_used_at` throttling, pruning) | `spec/requests/personal_access_tokens_spec.rb` | ✅ |
 | Token pruning (`prune!`, rake task) | `spec/devise/api/token_pruning_spec.rb` | ✅ |
 | `create_devise_api_token!` (model API) and `Devise::Api::TestHelpers` | `spec/devise/api/models_api_spec.rb`, `spec/devise/api/test_helpers_spec.rb` | ✅ |

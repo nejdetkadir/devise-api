@@ -31,6 +31,8 @@ module Devise
           invalid_authentication
           inactive_resource_owner
           token_issuance_denied
+          password_reset_error
+          confirmation_error
         ].freeze
 
         UNAUTHORIZED_ERRORS = %i[
