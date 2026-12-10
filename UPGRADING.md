@@ -19,6 +19,7 @@ Deploy the migrations **together with** devise-api 1.0. They are written for tab
 
 | Migration | What it does |
 |---|---|
+| `AddRefreshTokenExpiresInToDeviseApiTokens` | Adds `refresh_token_expires_in`: refresh-token lifetimes are snapshotted per row, so changing `refresh_token.expires_in` no longer re-times issued tokens. Existing rows stay `NULL` and keep following the config. |
 | `HashDeviseApiTokens` | Replaces the stored raw tokens with their SHA-256 digests (1.0 hashes tokens by default). Existing sessions stay valid and refresh chains stay linked. **Run it exactly once** — digesting twice invalidates every token. Irreversible. |
 
 If you cannot run it yet, set `api.hash_tokens = false` to keep storing raw tokens, and plan the migration — plaintext storage means anyone who can read the table holds live credentials.
@@ -28,5 +29,8 @@ If you cannot run it yet, set `api.hash_tokens = false` to keep storing raw toke
 - **Tokens are hashed at rest.** `Devise::Api::Token#access_token` / `#refresh_token` now return digests. Read the raw value only right after issuance via `#plaintext_access_token` / `#plaintext_refresh_token`, and look tokens up with `Devise::Api::Token.find_by_access_token(raw)` / `.find_by_refresh_token(raw)` — never `find_by(access_token: raw)`. If you create tokens yourself (factories, seeds), assign `plaintext_access_token:` / `plaintext_refresh_token:` instead of the columns.
 - **Inactive owners are rejected.** Tokens of locked/unconfirmed owners (anything not `active_for_authentication?`) get `inactive_resource_owner` (401) and cannot be refreshed; sign-up of a not-yet-active owner returns no tokens. Opt out: `api.require_active_resource_owner = false`.
 - **Token endpoints enforce their Devise scope.** With several `devise :api` models, an `AdminUser` token no longer works on `/users/tokens/*`. Scope your own endpoints with `authenticate_devise_api_token!(:user)`.
+- **Tokens are only read from the `Authorization` header by default** (`authorization.location` was `:both`). Clients sending `?access_token=` must switch to the header, or set `api.authorization.location = :both` explicitly.
+- **Refresh token rotation is on by default** (`refresh_token.rotation_enabled` was `false`). Every refresh revokes the presented refresh token: clients must store the new `refresh_token` from each response, and replaying an old one revokes the whole session family. Opt out with `api.refresh_token.rotation_enabled = false`.
+- **`failed_attemps` removed** from lockable error payloads; read `failed_attempts`.
 - **`::Types` is gone.** Use `Devise::Api::Types` (inside `Devise::Api::BaseService` subclasses `Types::…` keeps working).
 - **422 status symbol.** `ErrorResponse#status` returns `:unprocessable_content` on Rack >= 3.1 (HTTP code unchanged).

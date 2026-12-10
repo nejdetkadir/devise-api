@@ -38,6 +38,10 @@ RSpec.describe Devise::Api::Generators::InstallGenerator do
         expect(File.read(migration_paths.first)).to include('create_table :devise_api_tokens')
       end
 
+      it 'snapshots the refresh token lifetime per row' do
+        expect(File.read(migration_paths.first)).to include('t.integer :refresh_token_expires_in, null: true')
+      end
+
       it 'adds unique indexes for the token secrets' do
         migration = File.read(migration_paths.first)
 

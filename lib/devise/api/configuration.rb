@@ -18,7 +18,7 @@ module Devise
         setting :expires_in, default: 1.week, reader: true
         setting :generator, default: proc { |_resource_owner| ::Devise.friendly_token(60) }, reader: true
         setting :expires_in_infinite, default: proc { |_resource_owner| false }, reader: true
-        setting :rotation_enabled, default: false, reader: true
+        setting :rotation_enabled, default: true, reader: true
       end
 
       setting :sign_up, reader: true do
@@ -29,7 +29,7 @@ module Devise
       setting :authorization, reader: true do
         setting :key, default: 'Authorization', reader: true
         setting :scheme, default: 'Bearer', reader: true
-        setting :location, default: :both, reader: true # :header or :params or :both
+        setting :location, default: :header, reader: true # :header, :params or :both (URLs leak into logs)
         setting :params_key, default: 'access_token', reader: true
       end
 

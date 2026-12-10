@@ -6,11 +6,6 @@ Severity scale: **High** = practical account/session compromise under a realisti
 
 ## Open findings
 
-### SEC-3 · Medium · Tokens accepted in URL params by default
-`authorization.location` defaults to `:both`, and `info` is a GET route — so `GET /users/tokens/info?access_token=…` is a documented usage. Query-string tokens end up in server/proxy/CDN access logs, browser history, and potentially `Referer` headers.
-
-**Remediation:** change the default to `:header` (breaking; needs a major-version changelog callout). **Interim (shipped 2026-08):** the README "Security recommendations" section now tells host apps to set `api.authorization.location = :header`, and token params are filtered from request logs. `:params`/`:both` remain opt-in-by-default until the next breaking release.
-
 ### SEC-8 · Info · No rate limiting
 The gem relies entirely on Devise `lockable` (if enabled) to slow credential stuffing; `sign_in`/`sign_up`/`refresh` are otherwise unthrottled. Out of scope to implement in-gem. The README "Security recommendations" section now recommends `rack-attack` (or equivalent) on the token endpoints; keeping open as Info in case in-gem throttling hooks are ever wanted.
 
@@ -18,7 +13,7 @@ The gem relies entirely on Devise `lockable` (if enabled) to slow credential stu
 Fields listed there are both *writable at sign-up* and *echoed in every token/info response* (`TokenResponse#default_resource_owner`). A host app adding `:role` or `:admin` here creates a privilege-escalation hole. Warnings shipped 2026-08 in the README (config example + "Security recommendations"); keeping open as Info because the sharp edge itself remains.
 
 ### SEC-10 · Info · Deliberate CSRF skip
-`skip_before_action :verify_authenticity_token` is correct for bearer-token endpoints; note that accepting tokens from params (`SEC-3`) is what keeps CSRF relevant — cookie-less bearer auth in the header is not CSRF-able.
+`skip_before_action :verify_authenticity_token` is correct for bearer-token endpoints; note that accepting tokens from params (`SEC-3`, opt-in since 1.0) is what keeps CSRF relevant — cookie-less bearer auth in the header is not CSRF-able.
 
 ## Positive observations
 
@@ -29,6 +24,9 @@ Fields listed there are both *writable at sign-up* and *echoed in every token/in
 - Sign-up wraps user+token creation in a transaction; do-notation failure unwinds roll it back.
 
 ## Resolved
+
+### SEC-3 · Medium · Tokens accepted in URL params by default — *resolved in 1.0*
+`authorization.location` defaulted to `:both`, so `GET /users/tokens/info?access_token=…` worked and query-string tokens landed in server/proxy/CDN logs, browser history and `Referer` headers. The default is now `:header`; `:params`/`:both` remain available as an explicit opt-in. Covered by `spec/requests/authentication_spec.rb` (param ignored by default).
 
 ### SEC-1 · High · Tokens stored in plaintext — *resolved (default on)*
 Tokens were stored raw, so anyone with read access to the table (backup leak, SQL injection elsewhere, SQL logs) held live bearer credentials. `api.hash_tokens` (default `true`) stores SHA-256 digests via `Devise::Api::TokenSecrets`; raw tokens are returned once at issuance and looked up by digest. Existing installs digest their rows in place with the `devise_api:upgrade` migration (sessions survive, chains stay linked). Also resolves SEC-6. Covered by `spec/devise/api/token_spec.rb` ("token hashing") and `spec/devise/api/generators/upgrade_generator_spec.rb`.
@@ -43,7 +41,7 @@ Found in the 2026-12 analysis (request probe): after `lock_access!`, the owner's
 An `AdminUser` token was accepted by `GET /users/tokens/info` and refreshed by `POST /users/tokens/refresh`, and `authenticate_devise_api_token!` had no way to restrict the model. The token endpoints now enforce their route's scope, and the helper takes an optional scope (`authenticate_devise_api_token!(:admin_user)`). Covered by `spec/requests/token_owner_state_and_scope_spec.rb`.
 
 ### SEC-2 · Medium · No refresh-token rotation invalidation or reuse detection — *resolved 2026-08 (opt-in)*
-`TokensService::Refresh` minted a new token but left the presented refresh token fully usable until its own TTL. Fixed with the OAuth2 Security BCP pattern behind `refresh_token.rotation_enabled` (default `false` for backward compatibility): each refresh revokes the presented token (same transaction as the mint), and presenting a rotated/revoked refresh token again revokes the whole token family (`Token#revoke_family!`) and returns `revoked_token`. Recommended `true` in the README; consider defaulting on at the next breaking release. Covered by `spec/requests/refresh_token_rotation_spec.rb` and `spec/services/tokens_service/refresh_spec.rb`.
+`TokensService::Refresh` minted a new token but left the presented refresh token fully usable until its own TTL. Fixed with the OAuth2 Security BCP pattern behind `refresh_token.rotation_enabled` (default `false` for backward compatibility): each refresh revokes the presented token (same transaction as the mint), and presenting a rotated/revoked refresh token again revokes the whole token family (`Token#revoke_family!`) and returns `revoked_token`. Default `true` since 1.0. Covered by `spec/requests/refresh_token_rotation_spec.rb` and `spec/services/tokens_service/refresh_spec.rb`.
 
 ### SEC-4 · Low · Token uniqueness not enforced by the database — *resolved 2026-08*
 The migration template now creates `unique: true` indexes on `access_token` and `refresh_token` (existing installs: add the migration listed in the CHANGELOG), and `TokensService::Create` rescues `ActiveRecord::RecordNotUnique` with a regenerate-and-retry (3 attempts). Covered by `spec/devise/api/token_spec.rb` ("database uniqueness") and `spec/services/tokens_service/create_spec.rb`.

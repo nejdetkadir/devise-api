@@ -38,6 +38,10 @@ module Devise
           end
         end
 
+        def refresh_token_expires_in
+          Devise.api.config.refresh_token.expires_in.to_i if Devise.api.config.refresh_token.enabled
+        end
+
         def token_model
           Devise.api.config.base_token_model.constantize
         end
@@ -47,6 +51,7 @@ module Devise
             plaintext_access_token: token_model.generate_uniq_access_token(resource_owner),
             plaintext_refresh_token: token_model.generate_uniq_refresh_token(resource_owner),
             expires_in: Devise.api.config.access_token.expires_in,
+            refresh_token_expires_in: refresh_token_expires_in,
             revoked_at: nil,
             previous_refresh_token: previous_refresh_token
           }

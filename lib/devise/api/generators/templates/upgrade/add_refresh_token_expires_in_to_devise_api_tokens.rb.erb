@@ -1,0 +1,10 @@
+# frozen_string_literal: true
+
+# devise-api 1.0 snapshots the refresh-token lifetime per row (like expires_in for access tokens), so changing
+# api.refresh_token.expires_in no longer re-times tokens that were already issued. Existing rows keep NULL and
+# continue to follow the configured lifetime.
+class AddRefreshTokenExpiresInToDeviseApiTokens < ActiveRecord::Migration<%= migration_version %>
+  def change
+    add_column :devise_api_tokens, :refresh_token_expires_in, :integer, null: true
+  end
+end

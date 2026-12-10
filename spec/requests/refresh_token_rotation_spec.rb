@@ -9,7 +9,14 @@ RSpec.describe Devise::Api::TokensController, type: :request do
     let(:user) { create(:user) }
     let(:devise_api_token) { create(:devise_api_token, resource_owner: user) }
 
-    context 'when rotation is disabled (default)' do
+    context 'when rotation is disabled' do
+      around do |example|
+        Devise.api.config.refresh_token.rotation_enabled = false
+        example.run
+      ensure
+        Devise.api.config.refresh_token.rotation_enabled = true
+      end
+
       before do
         post refresh_user_tokens_path, headers: authentication_headers_for(user, devise_api_token, :refresh_token),
                                        as: :json

@@ -168,7 +168,7 @@ Drawn under `/<scope>/tokens` for every Devise scope whose model includes `:api`
 | `POST` | `/users/tokens/revoke` | Revoke the presented token | access token |
 | `GET` | `/users/tokens/info` | Current resource owner details | access token |
 
-All tokens — including the refresh token for `/refresh` — travel in the same slot: the `Authorization: Bearer <token>` header and/or an `access_token` param, depending on `authorization.location` (see [Configuration](#configuration)).
+All tokens — including the refresh token for `/refresh` — travel in the same slot: the `Authorization: Bearer <token>` header (default), or an `access_token` param when `authorization.location` is `:params`/`:both` (see [Configuration](#configuration)).
 
 ```bash
 # Sign up
@@ -272,7 +272,7 @@ Devise.setup do |config|
     api.refresh_token.expires_in = 1.week
     api.refresh_token.expires_in_infinite = ->(_resource_owner) { false }
     api.refresh_token.generator = ->(_resource_owner) { Devise.friendly_token(60) }
-    api.refresh_token.rotation_enabled = false # recommended: true (see Security checklist)
+    api.refresh_token.rotation_enabled = true # revoke the presented refresh token on refresh; replay revokes the family
 
     # Sign up
     api.sign_up.enabled = true
@@ -288,7 +288,7 @@ Devise.setup do |config|
     # Token extraction
     api.authorization.key = 'Authorization'
     api.authorization.scheme = 'Bearer'
-    api.authorization.location = :both # :header, :params, or :both (params win)
+    api.authorization.location = :header # :header, :params, or :both (params win) — params leak into logs
     api.authorization.params_key = 'access_token'
 
     # Base classes (string names, constantized lazily — point at your own subclasses)
@@ -314,8 +314,8 @@ Settings are read at use time (never cached at boot), so changes take effect imm
 
 Recommended production settings and guardrails:
 
-- ✅ **Send tokens in the `Authorization` header only.** The default `authorization.location = :both` also accepts tokens as query/body params, and URLs leak into server logs, browser history, and `Referer` headers. Set `api.authorization.location = :header` unless you need params support.
-- ✅ **Enable refresh token rotation** (`api.refresh_token.rotation_enabled = true`). Each refresh then revokes the presented refresh token, and replaying a rotated token revokes the entire token family (reuse detection).
+- ✅ **Tokens travel in the `Authorization` header only** (default `authorization.location = :header`). Only switch to `:params`/`:both` if a client truly cannot send headers: URLs leak into server logs, browser history, and `Referer` headers.
+- ✅ **Refresh token rotation is on** (default `refresh_token.rotation_enabled = true`). Each refresh revokes the presented refresh token, and replaying a rotated token revokes the entire token family (reuse detection).
 - ✅ **Enable paranoid mode** (`api.paranoid = true`) to prevent account enumeration — unknown emails and wrong passwords return the same generic `invalid_authentication` error.
 - ✅ **Rate limit the token endpoints.** The gem does not throttle `sign_in`/`sign_up`/`refresh`; put [rack-attack](https://github.com/rack/rack-attack) or an equivalent in front of them. Devise `lockable` only slows per-account brute force.
 - ⚠️ **Audit `sign_up.extra_fields`.** Every listed field is mass-assignable at sign-up **and** echoed in every token/info response — never list privileged fields like `:role` or `:admin`.

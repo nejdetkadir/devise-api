@@ -115,9 +115,9 @@ Key details:
 
 `Controllers::Helpers#find_devise_api_token` honors `Devise.api.config.authorization.location`:
 
-- `:header` — `request.headers['Authorization']`, stripping the `'Bearer '` scheme prefix (both header name and scheme configurable)
+- `:header` (default) — `request.headers['Authorization']`, stripping the `'Bearer '` scheme prefix (both header name and scheme configurable)
 - `:params` — `params['access_token']` (key configurable)
-- `:both` (default) — params first, then header
+- `:both` — params first, then header
 
 ## Directory layout (engine-loaded vs require-loaded)
 

@@ -19,6 +19,8 @@ RSpec.describe 'Authentication', type: :request do
     end
 
     context 'when the token is valid and on the url param' do
+      include_context 'with tokens accepted in params'
+
       let(:user) { create(:user) }
       let(:devise_api_token) { create(:devise_api_token, resource_owner: user) }
 
@@ -58,6 +60,8 @@ RSpec.describe 'Authentication', type: :request do
     end
 
     context 'when the token is invalid and on the url param' do
+      include_context 'with tokens accepted in params'
+
       before do
         get home_path(access_token: 'invalid'), as: :json
       end
@@ -126,6 +130,18 @@ RSpec.describe 'Authentication', type: :request do
         expect(parsed_body.email).to be_nil
         expect(parsed_body.created_at).to be_nil
         expect(parsed_body.updated_at).to be_nil
+      end
+    end
+
+    context 'when the token is only on the url param and the default header-only location applies' do
+      let(:user) { create(:user) }
+      let(:devise_api_token) { create(:devise_api_token, resource_owner: user) }
+
+      it 'ignores the param and rejects the request' do
+        get home_path(access_token: devise_api_token.plaintext_access_token), as: :json
+
+        expect(response).to have_http_status(:unauthorized)
+        expect(parsed_body.error).to eq 'invalid_token'
       end
     end
   end

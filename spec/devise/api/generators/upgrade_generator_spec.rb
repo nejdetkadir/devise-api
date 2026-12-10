@@ -22,6 +22,12 @@ RSpec.describe Devise::Api::Generators::UpgradeGenerator do
     expect(File.read(migration_path)).to include("class HashDeviseApiTokens < ActiveRecord::Migration#{migration_version}")
   end
 
+  it 'creates the refresh token lifetime snapshot migration' do
+    path = Dir.glob(File.join(destination, 'db/migrate/*_add_refresh_token_expires_in_to_devise_api_tokens.rb')).first
+
+    expect(File.read(path)).to include('add_column :devise_api_tokens, :refresh_token_expires_in, :integer, null: true')
+  end
+
   describe 'running the hashing migration on rows stored by devise-api 0.x' do
     let(:user) { create(:user) }
     let(:legacy_rows) do

@@ -351,8 +351,7 @@ RSpec.describe Devise::Api::Responses::ErrorResponse do
         lockable: {
           locked: false,
           max_attempts: ::Devise.maximum_attempts,
-          failed_attempts: 0,
-          failed_attemps: 0
+          failed_attempts: 0
         }
       )
 
@@ -378,7 +377,6 @@ RSpec.describe Devise::Api::Responses::ErrorResponse do
           locked: true,
           max_attempts: ::Devise.maximum_attempts,
           failed_attempts: record.failed_attempts,
-          failed_attemps: record.failed_attempts,
           locked_at: record.locked_at,
           unlock_at: record.locked_at + ::Devise.unlock_in
         },
