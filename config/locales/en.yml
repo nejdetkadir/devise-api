@@ -16,6 +16,7 @@ en:
         resource_owner_create_error: "Resource owner could not be created"
         devise_api_token_create_error: "Token could not be created"
         devise_api_token_revoke_error: "Token could not be revoked"
+        inactive_resource_owner: "Your account is not active"
         lockable:
           locked: "Your account is locked"
         confirmable:

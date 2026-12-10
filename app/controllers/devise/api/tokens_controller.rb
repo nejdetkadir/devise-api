@@ -5,7 +5,8 @@ module Devise
     class TokensController < Devise.api.config.base_controller.constantize
       wrap_parameters false
       skip_before_action :verify_authenticity_token, raise: false
-      before_action :authenticate_devise_api_token!, only: %i[info]
+      # Only tokens of this route's Devise scope are accepted (an AdminUser token is invalid on /users/tokens/*)
+      before_action -> { authenticate_devise_api_token!(resource_class) }, only: %i[info]
 
       respond_to :json
 
@@ -16,6 +17,8 @@ module Devise
 
         service = Devise::Api::ResourceOwnerService::SignUp.new(params: sign_up_params,
                                                                 resource_class: resource_class).call
+        return render_inactive_sign_up(service.success) if service.success? && !devise_api_token?(service.success)
+
         render_resource_owner_service_result(service, action: __method__)
       end
 
@@ -32,9 +35,10 @@ module Devise
       end
 
       def revoke
-        Devise.api.config.before_revoke.call(current_devise_api_token, request)
+        token = scoped_devise_api_token(current_devise_api_token, resource_class)
+        Devise.api.config.before_revoke.call(token, request)
 
-        service = Devise::Api::TokensService::Revoke.new(devise_api_token: current_devise_api_token).call
+        service = Devise::Api::TokensService::Revoke.new(devise_api_token: token).call
         return render_error_response(**service.failure) if service.failure?
 
         token = service.success
@@ -44,14 +48,35 @@ module Devise
 
       def refresh
         return render_error_response(error: :refresh_token_disabled) unless Devise.api.config.refresh_token.enabled
-        return render_error_response(error: :invalid_refresh_token) if current_devise_api_refresh_token.blank?
+        return render_error_response(error: :invalid_refresh_token) if scoped_refresh_token.nil?
         return handle_refresh_token_reuse if refresh_token_reused?
         return render_error_response(error: :revoked_token) if current_devise_api_refresh_token.revoked?
+        return render_inactive_resource_owner(current_devise_api_refresh_token) unless refresh_owner_active?
 
         perform_refresh
       end
 
       private
+
+      def scoped_refresh_token = scoped_devise_api_token(current_devise_api_refresh_token, resource_class)
+
+      def refresh_owner_active?
+        devise_api_resource_owner_active?(current_devise_api_refresh_token.resource_owner)
+      end
+
+      def render_inactive_resource_owner(token)
+        render_error_response(error: :inactive_resource_owner, record: token.resource_owner)
+      end
+
+      # SignUp succeeds without a token when the new owner is not yet active for authentication (e.g. unconfirmed)
+      def render_inactive_sign_up(resource_owner)
+        Devise.api.config.after_successful_sign_up.call(resource_owner, nil, request)
+        render_token_response(nil, action: :sign_up, resource_owner: resource_owner)
+      end
+
+      def devise_api_token?(object)
+        object.is_a?(Devise.api.config.base_token_model.constantize)
+      end
 
       def perform_refresh
         Devise.api.config.before_refresh.call(current_devise_api_refresh_token, request)
@@ -73,8 +98,8 @@ module Devise
         render_token_response(token, action: action)
       end
 
-      def render_token_response(token, action:)
-        token_response = Devise::Api::Responses::TokenResponse.new(request, token: token, action: action)
+      def render_token_response(token, action:, **options)
+        token_response = Devise::Api::Responses::TokenResponse.new(request, token: token, action: action, **options)
 
         render json: token_response.body, status: token_response.status
       end

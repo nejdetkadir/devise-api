@@ -50,7 +50,7 @@ enforced. `lib/devise/api/version.rb` is filtered because the gemspec loads it b
 
 ## Factories (`spec/factories/`)
 
-- `:user` — Faker email/password.
+- `:user` — Faker email/password, **confirmed** by default (`User` is confirmable and Devise's `allow_unconfirmed_access_for` is 0, so an unconfirmed user is inactive and gets no usable tokens). Trait `:unconfirmed`.
 - `:admin_user` — Faker email/password (bare model without optional Devise modules).
 - `:devise_api_token` — random hex tokens, `expires_in: 1.hour`, associated `:user`. Traits: `:access_token_expired` (backdates `created_at` 2h), `:refresh_token_expired` (2 months), `:revoked`.
 
@@ -66,6 +66,7 @@ Note the traits work by **backdating `created_at`** because all expiry math deri
 | Non-default config (disabled sign_up/refresh, extra_fields, `:header`/`:params`-only location, revoke failure) | `spec/requests/configuration_overrides_spec.rb` | ✅ |
 | Refresh-token rotation + family-revocation reuse detection (`rotation_enabled`) | `spec/requests/refresh_token_rotation_spec.rb` | ✅ |
 | Enumeration hardening (`paranoid`, `error_response.verbose_account_state`) | `spec/requests/paranoid_mode_spec.rb` | ✅ |
+| Inactive owners (`require_active_resource_owner`) + scope isolation (token endpoints, scoped helper via dummy `UserOnlyController`) | `spec/requests/token_owner_state_and_scope_spec.rb` | ✅ |
 | Engine initializer (`filter_parameters`) | `spec/devise/api/engine_spec.rb` | ✅ |
 | Default + customized routes (`controllers:`, `path:`, `path_names:` overrides) | `spec/routing/*.rb` | ✅ |
 | Config defaults + overrides on fresh instances | `spec/devise/api/configuration_spec.rb` | ✅ |

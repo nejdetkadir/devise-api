@@ -20,6 +20,7 @@ RSpec.describe Devise::Api::Responses::ErrorResponse do
         devise_api_token_create_error
         devise_api_token_revoke_error
         invalid_authentication
+        inactive_resource_owner
       ]
     end
 
@@ -359,7 +360,7 @@ RSpec.describe Devise::Api::Responses::ErrorResponse do
   end
 
   context 'with a locked resource owner' do
-    let(:record) { create(:user) }
+    let(:record) { create(:user, :unconfirmed) }
     let(:error_response) do
       described_class.new(nil, error: :invalid_authentication, record: record, resource_class: User)
     end

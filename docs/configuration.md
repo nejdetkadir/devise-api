@@ -50,6 +50,12 @@ Settings are read **at use time**, never cached at boot — changing them (e.g. 
 |---|---|---|
 | `paranoid` | `false` | `Authenticate` (unknown account returns `invalid_authentication` instead of `invalid_email`/`invalid_login`) and `ErrorResponse` (always the generic description, never lockable/confirmable details). Mirrors Devise's `config.paranoid`: makes existent and non-existent accounts indistinguishable to callers. |
 
+## `require_active_resource_owner`
+
+| Setting | Default | Consumed by |
+|---|---|---|
+| `require_active_resource_owner` | `true` | `authenticate_devise_api_token!` and the `refresh` action (reject with `inactive_resource_owner` when the owner is not `active_for_authentication?`), and `ResourceOwnerService::SignUp` (no token for a not-yet-active owner). `false` restores the pre-1.0 behavior where tokens kept working for locked/unconfirmed owners. |
+
 ## `authorization`
 
 | Setting | Default | Consumed by |

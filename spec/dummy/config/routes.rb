@@ -9,4 +9,5 @@ Rails.application.routes.draw do
   devise_for :users
   devise_for :admin_users
   get :home, to: 'home#index'
+  get :user_only, to: 'user_only#index'
 end

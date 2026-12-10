@@ -27,10 +27,11 @@ module Devise
           devise_api_token_create_error
           devise_api_token_revoke_error
           invalid_authentication
+          inactive_resource_owner
         ].freeze
 
         UNAUTHORIZED_ERRORS = %i[
-          invalid_token expired_token expired_refresh_token revoked_token invalid_authentication
+          invalid_token expired_token expired_refresh_token revoked_token invalid_authentication inactive_resource_owner
         ].freeze
 
         UNPROCESSABLE_STATUS = Responses.unprocessable_status
@@ -75,12 +76,13 @@ module Devise
 
         def error_description
           return [I18n.t("devise.api.error_response.#{error}")] if record.blank?
-          return invalid_authentication_description if invalid_authentication_error?
+          return account_state_description if invalid_authentication_error? || inactive_resource_owner_error?
 
           record.errors.full_messages
         end
 
-        def invalid_authentication_description
+        # Locked/unconfirmed accounts get a specific message unless paranoid; otherwise the error's own message
+        def account_state_description
           unless Devise.api.config.paranoid
             return [I18n.t('devise.api.error_response.lockable.locked')] if lockable_record? && record.access_locked?
             if confirmable_record? && !record.confirmed?
@@ -88,7 +90,7 @@ module Devise
             end
           end
 
-          [I18n.t('devise.api.error_response.invalid_authentication')]
+          [I18n.t("devise.api.error_response.#{error}")]
         end
 
         def devise_lockable_info

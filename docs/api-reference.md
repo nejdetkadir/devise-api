@@ -32,7 +32,8 @@ Built by `Devise::Api::Responses::TokenResponse` (`lib/devise/api/responses/toke
 
 - `refresh_token` is omitted (`compact`) when `refresh_token.enabled` is `false`.
 - `resource_owner` contains `id, email, created_at, updated_at` plus any configured `sign_up.extra_fields`.
-- `sign_up` on a confirmable model additionally merges `"confirmable": { "confirmed": false, "message": "<signed_up_but_unconfirmed locale>" }` and still returns `201` with tokens (unconfirmed users get tokens at sign-up; they cannot sign *in* until confirmed).
+- `sign_up` on a confirmable model additionally merges `"confirmable": { "confirmed": <bool>, "message": "<signed_up_but_unconfirmed locale, when unconfirmed>" }`.
+- When the new owner is **not active for authentication** (e.g. unconfirmed with `allow_unconfirmed_access_for = 0`, Devise's default) and `require_active_resource_owner` is on (default), `sign_up` returns `201` with only `resource_owner` and `confirmable` — no `token`/`refresh_token`/`expires_in`/`token_type`. No token row is created and trackable is not updated; `after_successful_sign_up` receives `nil` as the token.
 
 ### `info` (200)
 
@@ -40,7 +41,11 @@ Returns just the `resource_owner` object (same key set as above).
 
 ### `revoke` (204)
 
-Empty body. Returned even when no/invalid token was supplied (revoke is idempotent-by-design; see known-issues).
+Empty body. Returned even when no/invalid token — or a token of another Devise scope, which is left untouched — was supplied (revoke is idempotent-by-design). Owners that are no longer active may still revoke their tokens.
+
+### Scope enforcement
+
+Every `/<scope>/tokens/*` endpoint only accepts tokens whose resource owner is an instance of that scope's model (`resource_class`): an `AdminUser` token is `invalid_token` on `GET /users/tokens/info`, `invalid_refresh_token` on `POST /users/tokens/refresh`, and a no-op on `POST /users/tokens/revoke`.
 
 ## Error payload
 
@@ -66,13 +71,14 @@ Source of truth: `ErrorResponse::ERROR_TYPES` + `#status`. Every symbol must hav
 | `error` | HTTP status | Raised by / when |
 |---|---|---|
 | `invalid_authentication` | 401 | `Authenticate` — bad password, locked, or unconfirmed account (description specializes per module state unless `paranoid`); with `paranoid` enabled, also returned when no account matches |
-| `invalid_token` | 401 | helpers `authenticate_devise_api_token!` (no/unknown access token) |
+| `invalid_token` | 401 | helpers `authenticate_devise_api_token!` (no/unknown access token, or a token of another scope when a scope is given — always enforced on `info`) |
+| `inactive_resource_owner` | 401 | helpers / `refresh` — the token is valid but its owner is not `active_for_authentication?` (locked, unconfirmed, host override). Description specializes to locked/unconfirmed unless `paranoid`. Disabled by `require_active_resource_owner = false` |
 | `expired_token` | 401 | helpers — access token past `expires_in` |
 | `expired_refresh_token` | 401 | `TokensService::Refresh` — refresh token past `refresh_token.expires_in` |
 | `revoked_token` | 401 | helpers / `refresh` — token has `revoked_at`; also the reuse-detection response when `refresh_token.rotation_enabled` revokes a token family |
 | `invalid_email` | 400 | `Authenticate` — no resource found and `:email` is one of the model's `authentication_keys` (and `paranoid` is off) |
 | `invalid_login` | 400 | `Authenticate` — no resource found and the model authenticates by non-email keys (and `paranoid` is off) |
-| `invalid_refresh_token` | 400 | `refresh` action — no/unknown refresh token presented |
+| `invalid_refresh_token` | 400 | `refresh` action — no/unknown refresh token, or a refresh token of another Devise scope |
 | `refresh_token_disabled` | 400 | `refresh` action when `refresh_token.enabled` is false |
 | `sign_up_disabled` | 400 | `sign_up` action when `sign_up.enabled` is false |
 | `invalid_resource_owner` | 400 | `TokensService::Create` — owner doesn't respond to `access_tokens` (model lacks `:api`) |
@@ -94,4 +100,5 @@ Source of truth: `ErrorResponse::ERROR_TYPES` + `#status`. Every symbol must hav
 |---|---|
 | `trackable` | `sign_in`/`sign_up` call `update_tracked_fields!(request)` |
 | `lockable` | failed sign-ins increment `failed_attempts` (via `valid_for_authentication?`); lock state reported in error payload; successful sign-in resets attempts |
-| `confirmable` | unconfirmed users can sign **up** (get tokens + confirmable notice) but cannot sign **in** (`active_for_authentication?` fails → `invalid_authentication` with unconfirmed description) |
+| `confirmable` | inactive (unconfirmed) users get no tokens at sign **up** (201 + confirmable notice), cannot sign **in** (`invalid_authentication` with unconfirmed description), and existing tokens are rejected (`inactive_resource_owner`) |
+| any `active_for_authentication?` override | honored on every authenticated request and on `refresh` (`inactive_resource_owner`) |

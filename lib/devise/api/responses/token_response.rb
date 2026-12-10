@@ -20,11 +20,12 @@ module Devise
           end
         end
 
-        def initialize(request, token:, action:)
+        # resource_owner is only passed explicitly when there is no token (sign up of a not-yet-active owner)
+        def initialize(request, token:, action:, resource_owner: token&.resource_owner)
           @request = request
           @token = token
           @action = action
-          @resource_owner = token&.resource_owner
+          @resource_owner = resource_owner
         end
 
         def body
@@ -36,6 +37,8 @@ module Devise
         end
 
         def default_body
+          return { resource_owner: default_resource_owner } if token.nil?
+
           {
             token: token.access_token,
             refresh_token: Devise.api.config.refresh_token.enabled ? token.refresh_token : nil,

@@ -8,26 +8,17 @@ module Devise
       module Helpers
         extend ActiveSupport::Concern
 
-        def authenticate_devise_api_token!
-          if current_devise_api_token.blank?
-            error_response = Devise::Api::Responses::ErrorResponse.new(request, error: :invalid_token,
-                                                                                resource_class: resource_class)
+        # Renders a 401 error unless the request carries an active access token whose owner is active for
+        # authentication. Pass a Devise scope (e.g. :user) or a model class to only accept that model's tokens;
+        # without one, tokens of any `devise :api` model are accepted.
+        def authenticate_devise_api_token!(scope = nil)
+          token = current_devise_api_token
+          error = devise_api_token_error(token, scope)
+          return if error.nil?
 
-            return render json: error_response.body, status: error_response.status
-          end
-
-          if current_devise_api_token.expired?
-            error_response = Devise::Api::Responses::ErrorResponse.new(request, error: :expired_token,
-                                                                                resource_class: resource_class)
-
-            return render json: error_response.body, status: error_response.status
-          end
-
-          return unless current_devise_api_token.revoked?
-
-          error_response = Devise::Api::Responses::ErrorResponse.new(request, error: :revoked_token,
-                                                                              resource_class: resource_class)
-
+          record = error == :inactive_resource_owner ? token.resource_owner : nil
+          error_response = Devise::Api::Responses::ErrorResponse.new(request, error: error, record: record,
+                                                                              resource_class: record&.class)
           render json: error_response.body, status: error_response.status
         end
 
@@ -53,8 +44,31 @@ module Devise
 
         private
 
-        def resource_class
-          current_devise_api_user&.class
+        # True when the token belongs to the given Devise scope (:user) or model class; any token matches a nil scope
+        def devise_api_token_in_scope?(token, scope)
+          return true if scope.nil?
+
+          resource_class = scope.is_a?(Class) ? scope : ::Devise.mappings.fetch(scope.to_sym).to
+          token.resource_owner.is_a?(resource_class)
+        end
+
+        # The token itself when it is present and belongs to the scope, nil otherwise
+        def scoped_devise_api_token(token, scope)
+          token if token.present? && devise_api_token_in_scope?(token, scope)
+        end
+
+        def devise_api_resource_owner_active?(resource_owner)
+          return true unless Devise.api.config.require_active_resource_owner
+
+          resource_owner.active_for_authentication?
+        end
+
+        def devise_api_token_error(token, scope)
+          return :invalid_token if scoped_devise_api_token(token, scope).nil?
+          return :expired_token if token.expired?
+          return :revoked_token if token.revoked?
+
+          :inactive_resource_owner unless devise_api_resource_owner_active?(token.resource_owner)
         end
 
         def extract_devise_api_token_from_params

@@ -40,6 +40,12 @@ Fields listed there are both *writable at sign-up* and *echoed in every token/in
 
 ## Resolved
 
+### SEC-11 · High · Tokens kept working for inactive (locked/unconfirmed) owners — *resolved (default on)*
+Found in the 2026-12 analysis (request probe): after `lock_access!`, the owner's access token still authenticated (`200`) and `/refresh` minted new pairs; unconfirmed sign-ups received working tokens. Locking an account therefore did not end its API sessions. Fixed by `require_active_resource_owner` (default `true`): `authenticate_devise_api_token!` and `refresh` reject with `inactive_resource_owner`, and sign-up issues no token to a not-yet-active owner. Covered by `spec/requests/token_owner_state_and_scope_spec.rb`.
+
+### SEC-12 · Medium · No scope isolation between Devise models — *resolved*
+An `AdminUser` token was accepted by `GET /users/tokens/info` and refreshed by `POST /users/tokens/refresh`, and `authenticate_devise_api_token!` had no way to restrict the model. The token endpoints now enforce their route's scope, and the helper takes an optional scope (`authenticate_devise_api_token!(:admin_user)`). Covered by `spec/requests/token_owner_state_and_scope_spec.rb`.
+
 ### SEC-2 · Medium · No refresh-token rotation invalidation or reuse detection — *resolved 2026-08 (opt-in)*
 `TokensService::Refresh` minted a new token but left the presented refresh token fully usable until its own TTL. Fixed with the OAuth2 Security BCP pattern behind `refresh_token.rotation_enabled` (default `false` for backward compatibility): each refresh revokes the presented token (same transaction as the mint), and presenting a rotated/revoked refresh token again revokes the whole token family (`Token#revoke_family!`) and returns `revoked_token`. Recommended `true` in the README; consider defaulting on at the next breaking release. Covered by `spec/requests/refresh_token_rotation_spec.rb` and `spec/services/tokens_service/refresh_spec.rb`.
 
