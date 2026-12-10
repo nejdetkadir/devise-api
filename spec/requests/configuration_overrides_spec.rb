@@ -110,7 +110,7 @@ RSpec.describe Devise::Api::TokensController, type: :request do
       end
 
       it 'returns http unprocessable entity' do
-        expect(response).to have_http_status(:unprocessable_entity)
+        expect(response).to have_http_status(422)
       end
 
       it 'returns an error response' do

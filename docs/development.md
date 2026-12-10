@@ -31,7 +31,7 @@ Style highlights (`.rubocop.yml`): target Ruby 3.1, single quotes, 120-char line
 
 - Version constant: `lib/devise/api/version.rb`. SemVer; 1.0 is planned in [roadmap.md](roadmap.md).
 - `CHANGELOG.md` is maintained per release (Keep a Changelog style) — every user-visible change adds an entry under *Unreleased*.
-- Release flow (maintainer): bump `version.rb` → update CHANGELOG → `bundle exec rake release` (tags, pushes, publishes to rubygems.org). Gem files are `git ls-files` minus `bin|test|spec|features` (see gemspec) — nothing in `spec/dummy` ships.
+- Release flow (maintainer): bump `version.rb` → update CHANGELOG → `bundle exec rake release` (tags, pushes, publishes to rubygems.org). The package is an explicit allowlist in the gemspec: `app/`, `config/`, `lib/`, `README.md`, `CHANGELOG.md`, `LICENSE`. Contributor/agent material (`docs/`, `CLAUDE.md`, `.claude/`, CI config, lockfiles, `spec/`) never ships — check with `gem build devise-api.gemspec && tar -xOf devise-api-*.gem data.tar.gz | tar -tz`.
 
 ## CI
 

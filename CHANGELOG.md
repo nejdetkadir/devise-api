@@ -9,6 +9,9 @@ Work toward 1.0.0 — see [docs/roadmap.md](docs/roadmap.md).
 - The gem now depends on `railties`, `actionpack` and `activerecord` instead of the whole `rails` gem
 - CI runs the full suite on every supported Rails line (7.0, 7.1, 7.2, 8.0, 8.1) and on pull requests
 
+- `ErrorResponse#status` returns `:unprocessable_content` instead of `:unprocessable_entity` for 422 errors on Rack >= 3.1 (removes Rack's deprecation warning; still `:unprocessable_entity` on Rack 2.2). The HTTP status code is unchanged
+- The gem package now ships only runtime code plus README/CHANGELOG/LICENSE (it previously included `docs/`, `CLAUDE.md`, `.claude/`, `Gemfile.lock` and CI config)
+
 ### Fixed
 - Requiring the gem no longer loads `ActiveRecord::Base` during `Bundler.require`. Previously `config.active_record.*` settings made in the host app's `config/initializers/*` (e.g. `new_framework_defaults_*.rb`) were silently ignored, and the token model's own associations captured `base_token_model` before the host initializer set it. `Devise::Api::Token` now lives in `app/models` and is autoloaded
 
