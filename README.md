@@ -1,6 +1,6 @@
 # devise-api
 
-Token-based API authentication for [Devise](https://github.com/heartcombo/devise). Opaque access + refresh tokens, one `devise :api` module, zero Warden strategies to write.
+Token-based API authentication for [Devise](https://github.com/heartcombo/devise). Opaque access + refresh tokens, one `devise :api` module, and (opt-in) the familiar `authenticate_user!` / `current_user`.
 
 [![Gem Version](https://badge.fury.io/rb/devise-api.svg)](https://badge.fury.io/rb/devise-api)
 ![test](https://github.com/nejdetkadir/devise-api/actions/workflows/test.yml/badge.svg?branch=main)
@@ -209,6 +209,26 @@ The gem mixes three helpers into **every** controller:
 | `current_devise_api_token` | The active `Devise::Api::Token` (or `nil`) |
 | `current_devise_api_user` | The token's resource owner (or `nil`) — works for any scope, despite the name |
 
+### Use Devise's own helpers (`authenticate_user!`, `current_user`)
+
+Turn on the Warden strategy and Devise's helpers — and everything built on them (Pundit, PaperTrail's `user_for_paper_trail`, `user_signed_in?`) — accept access tokens:
+
+```ruby
+api.warden_strategy = true
+```
+
+```ruby
+class Api::V1::OrdersController < ApplicationController
+  before_action :authenticate_user!
+
+  def index
+    render json: current_user.orders
+  end
+end
+```
+
+The strategy never writes the user into the session, does not count API requests as trackable sign-ins, and applies the same checks as `authenticate_devise_api_token!` (scope, expiry, revocation, active owner). Failures go through Devise's failure app (`401 {"error": "..."}`) instead of devise-api's error payload. It is off by default; web sessions keep working side by side.
+
 With more than one `devise :api` model (e.g. `User` and `AdminUser`), scope the check — `before_action -> { authenticate_devise_api_token!(:admin_user) }` — otherwise any model's token is accepted. The gem's own `/<scope>/tokens/*` endpoints always enforce their scope.
 
 ```ruby
@@ -318,6 +338,9 @@ Devise.setup do |config|
     api.authorization.scheme = 'Bearer'
     api.authorization.location = :header # :header, :params, or :both (params win) — params leak into logs
     api.authorization.params_key = 'access_token'
+
+    # Devise integration
+    api.warden_strategy = false # true: authenticate_user! / current_user accept access tokens
 
     # Base classes (string names, constantized lazily — point at your own subclasses)
     api.base_token_model = 'Devise::Api::Token'

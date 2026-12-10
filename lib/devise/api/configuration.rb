@@ -59,6 +59,10 @@ module Devise
       # is called outside a controller.
       setting :authorize_token_issuance, default: proc { |_resource_owner, _action, _request| true }, reader: true
 
+      # Let Devise's helpers (authenticate_user!, current_user, user_signed_in?) authenticate requests with an
+      # access token, via a Warden strategy that never touches the session. Off by default.
+      setting :warden_strategy, default: false, reader: true
+
       setting :base_token_model, default: 'Devise::Api::Token', reader: true
       setting :base_controller, default: '::DeviseController', reader: true
 

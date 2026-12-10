@@ -84,6 +84,10 @@ With several `devise :api` models, scope it: `before_action -> { authenticate_de
 
 Helpers available in **every** controller (mixed in on load): `authenticate_devise_api_token!`, `current_devise_api_token`, `current_devise_api_user`, `current_devise_api_refresh_token`.
 
+## Devise helpers via Warden (opt-in)
+
+`api.warden_strategy = true` makes `authenticate_user!`, `current_user`, `user_signed_in?` (any scope) accept access tokens — the supported replacement for hand-written `current_user` bridges. See [configuration.md](configuration.md).
+
 ## What is NOT a supported extension point
 
 - Reaching into `Devise::Api::Token` by constant from library code (breaks `base_token_model` substitution).
