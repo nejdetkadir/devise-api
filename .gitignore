@@ -41,3 +41,6 @@
 
 # Ignore master key for decrypting credentials and more.
 /spec/dummy/config/master.key
+
+# Per-Rails CI lockfiles are resolved fresh on every run
+/gemfiles/*.gemfile.lock

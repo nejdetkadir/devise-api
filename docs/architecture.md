@@ -135,11 +135,11 @@ lib/devise/api/
   generators/install_generator.rb     # rails g devise_api:install
   generators/templates/migration.rb.erb
 config/locales/en.yml                 # all user-facing strings (devise.api.error_response.*)
-spec/dummy/                           # full Rails 8 host app used by the test suite
+spec/dummy/                           # Rails host app used by the test suite (boots on every supported Rails)
 ```
 
 ## Dependency notes
 
 - **dry-rb stack** (`dry-configurable`, `dry-initializer`, `dry-monads`, `dry-types`): configuration + service objects. `BaseService` defines the shared `Types` module (`include Dry.Types()`).
-- **devise** `>= 4.7.2`: model registration, `find_for_authentication`, `valid_password?`, `friendly_token`, lockable/confirmable/trackable integration.
-- **rails** `>= 6.0`, Ruby `>= 2.7`.
+- **devise** `>= 4.8` (4.8.0 added `Lockable#reset_failed_attempts!`, which `SignIn` calls): model registration, `find_for_authentication`, `valid_password?`, `friendly_token`, lockable/confirmable/trackable integration.
+- **railties / actionpack / activerecord** `>= 7.0`, Ruby `>= 3.1` — the whole range is exercised in CI (see [testing.md](testing.md)).

@@ -11,8 +11,11 @@ task :enforce_coverage do
 end
 task rspec: :enforce_coverage
 
-require 'rubocop/rake_task'
-
-RuboCop::RakeTask.new
-
-task default: %i[rspec rubocop]
+# RuboCop is only in the root Gemfile; the gemfiles/rails_*.gemfile CI bundles run `rake rspec` without it
+begin
+  require 'rubocop/rake_task'
+  RuboCop::RakeTask.new
+  task default: %i[rspec rubocop]
+rescue LoadError
+  task default: :rspec
+end

@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+Work toward 1.0.0 — see [docs/roadmap.md](docs/roadmap.md).
+
+### Changed
+- **Breaking:** minimum supported versions are now Ruby 3.1, Rails 7.0 and Devise 4.8 (previously declared Ruby 2.7 / Rails 6.0 / Devise 4.7.2, which were never tested; Devise 4.7.x raised `NoMethodError` on lockable sign-in because `reset_failed_attempts!` only exists since Devise 4.8.0)
+- The gem now depends on `railties`, `actionpack` and `activerecord` instead of the whole `rails` gem
+- CI runs the full suite on every supported Rails line (7.0, 7.1, 7.2, 8.0, 8.1) and on pull requests
+
 ## [0.3.1] - 2026-08-25
 
 ### Changed

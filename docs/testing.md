@@ -10,7 +10,26 @@ bundle exec rspec spec/requests/tokens_spec.rb:95       # one example/context by
 bundle exec rspec --only-failures                       # uses .rspec_status
 ```
 
-CI (`.github/workflows/test.yml`, `rubocop.yml`) runs on push across Ruby 3.2 / 3.3 / 3.4 / 4.0.
+### Supported-version matrix
+
+CI (`.github/workflows/test.yml`) runs the full suite once per supported Rails line. Each line has its own bundle; the shared dev dependencies live in `gemfiles/common.rb`:
+
+| Bundle | Rails | Devise | Ruby in CI |
+|---|---|---|---|
+| `gemfiles/rails_7_0.gemfile` | 7.0 | 4.8 (oldest supported) | 3.1 (oldest supported) |
+| `gemfiles/rails_7_1.gemfile` | 7.1 | 4.9 | 3.2 |
+| `gemfiles/rails_7_2.gemfile` | 7.2 | 5.x | 3.3 |
+| `gemfiles/rails_8_0.gemfile` | 8.0 | 5.x | 3.4 |
+| `Gemfile` (default, committed lock) | 8.1 | 5.x | 3.4, 4.0 |
+
+Run one locally (per-Rails lockfiles are git-ignored and resolved fresh):
+
+```bash
+export BUNDLE_GEMFILE=gemfiles/rails_7_1.gemfile
+bundle install && bundle exec rake rspec
+```
+
+Devise 4.9 is not paired with Rails 8: its routes are not loaded lazily under Rails 8 (`Could not find a valid mapping`), a Devise-side issue fixed in Devise 5. When adding a Rails line, add a gemfile and a matrix entry, and keep the dummy app (`spec/dummy`) free of version-specific settings (it calls `load_defaults` with the running Rails version).
 
 ## Coverage
 
@@ -23,7 +42,7 @@ enforced. `lib/devise/api/version.rb` is filtered because the gemspec loads it b
 
 ## How the suite is wired
 
-- `spec/spec_helper.rb` sets `RAILS_ENV=test`, starts SimpleCov, requires the gem, then boots the **dummy Rails app** at `spec/dummy` (`require 'dummy/config/environment'`) — a real Rails 8 app with sqlite3 whose `User` model enables `database_authenticatable, registerable, recoverable, rememberable, validatable, confirmable, lockable, trackable, :api` (schema: `spec/dummy/db/schema.rb`). A second bare model, `AdminUser` (`database_authenticatable, registerable, validatable, :api` only), exists to exercise the "optional Devise module not enabled" branches (non-trackable sign-in, error/token responses without `lockable`/`confirmable` info); it has its own `devise_for :admin_users` routes.
+- `spec/spec_helper.rb` sets `RAILS_ENV=test`, starts SimpleCov, requires the gem, then boots the **dummy Rails app** at `spec/dummy` (`require 'dummy/config/environment'`) — a real Rails app (it boots on every supported Rails version) with sqlite3 whose `User` model enables `database_authenticatable, registerable, recoverable, rememberable, validatable, confirmable, lockable, trackable, :api` (schema: `spec/dummy/db/schema.rb`). A second bare model, `AdminUser` (`database_authenticatable, registerable, validatable, :api` only), exists to exercise the "optional Devise module not enabled" branches (non-trackable sign-in, error/token responses without `lockable`/`confirmable` info); it has its own `devise_for :admin_users` routes.
 - `DatabaseCleaner` wraps every example; spec types are inferred from file location; monkey-patching is disabled (`RSpec.describe` only).
 - `spec/supports/` is auto-required: FactoryBot setup, ActiveRecord config, and two request-spec helpers:
   - `authentication_headers_for(owner, token = nil, token_type = :access_token)` → `{ Authorization: "Bearer …" }` (creates a token via FactoryBot when none given; pass `:refresh_token` to authenticate refresh calls)

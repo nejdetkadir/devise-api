@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-`devise-api` is a Rails engine gem that adds token-based API authentication (access tokens + refresh tokens) to Devise. It registers an `:api` Devise module that models opt into via `devise :api`. Supports Ruby >= 2.7, Rails >= 6.0.
+`devise-api` is a Rails engine gem that adds token-based API authentication (access tokens + refresh tokens) to Devise. It registers an `:api` Devise module that models opt into via `devise :api`. Supports Ruby >= 3.1, Rails >= 7.0, Devise >= 4.8 — every supported Rails line is tested in CI via `gemfiles/rails_*.gemfile`.
 
 ## Documentation
 
@@ -26,6 +26,7 @@ bundle exec rake rspec          # run the full test suite
 bundle exec rspec spec/services/tokens_service/refresh_spec.rb        # run one spec file
 bundle exec rspec spec/services/tokens_service/refresh_spec.rb:12     # run one example by line
 bundle exec rubocop             # lint (config in .rubocop.yml, single quotes, 120-char lines)
+BUNDLE_GEMFILE=gemfiles/rails_7_0.gemfile bundle install && BUNDLE_GEMFILE=gemfiles/rails_7_0.gemfile bundle exec rake rspec  # run against an older Rails line
 ```
 
 Tests run against the dummy Rails app in `spec/dummy` (sqlite3, schema in `spec/dummy/db/schema.rb`). `spec/spec_helper.rb` boots it via `require 'dummy/config/environment'`; DatabaseCleaner wraps each example. If token/schema fields change, the dummy app's migrations and schema must be updated alongside the generator template.
