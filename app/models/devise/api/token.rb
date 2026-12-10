@@ -102,8 +102,9 @@ module Devise
         created_at + expires_in.seconds
       end
 
+      # Snapshotted per row at issuance (like expires_in); rows from before 1.0 have no snapshot and use the config
       def refresh_token_expires_at
-        created_at + Devise.api.config.refresh_token.expires_in.seconds
+        created_at + (refresh_token_expires_in || Devise.api.config.refresh_token.expires_in).seconds
       end
 
       def family_tokens

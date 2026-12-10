@@ -4,16 +4,16 @@ Working backlog from a full-codebase review (`main` @ `bd49310`, v0.2.0), update
 
 ## Open
 
-### KI-8 · `refresh_token.expires_in` is not snapshotted per row
-Access-token TTL is copied into the row (`expires_in` column); refresh-token TTL is computed from *live config* at check time, so changing the config re-times every existing token (see [data-model.md](../data-model.md)). At minimum keep documented; ideally add a `refresh_token_expires_in` column for symmetry.
-
 ### KI-14 · Non-default configuration is untested (mostly resolved)
 `spec/requests/configuration_overrides_spec.rb` covers `authorization.location = :header`/`:params` exclusively, `sign_up.enabled = false`, `refresh_token.enabled = false` and `sign_up.extra_fields` end-to-end; `spec/requests/refresh_token_rotation_spec.rb` and `spec/requests/paranoid_mode_spec.rb` cover `rotation_enabled`, `paranoid` and `verbose_account_state`; `spec/devise/api/token_spec.rb` covers `expires_in_infinite` procs and custom generators; `spec/devise/api/configuration_spec.rb` covers overrides on fresh instances. Still untested: custom `authorization.key`/`scheme`/`params_key` and `base_token_model`/`base_controller` overrides.
 
 ## Resolved
 
-### KI-1 · ~~`failed_attemps` typo is public API~~ (resolved 2026-08)
-`ErrorResponse#devise_lockable_info` now emits both the canonical `failed_attempts` and the deprecated misspelled `failed_attemps` (kept for backward compatibility). Drop the typo at the next major release; changelogged.
+### KI-1 · ~~`failed_attemps` typo is public API~~ (resolved: removed in 1.0)
+0.3 emitted both `failed_attempts` and the misspelled `failed_attemps`; 1.0 drops the typo (UPGRADING.md).
+
+### KI-8 · ~~`refresh_token.expires_in` is not snapshotted per row~~ (resolved in 1.0)
+Rows now store `refresh_token_expires_in` at issuance, so changing the config no longer re-times issued tokens. Pre-1.0 rows (`NULL`) keep following the config; existing installs add the column via `devise_api:upgrade`.
 
 ### KI-2 · ~~`invalid_refresh_token` error type is unreachable~~ (resolved 2026-08)
 The `refresh` action now returns `invalid_refresh_token` (400) for missing/unknown refresh tokens instead of the generic `invalid_token` (401). Breaking-ish for clients matching on the error symbol; changelogged.
@@ -52,5 +52,5 @@ All six `spec/services/**` files now assert the monad contracts (`Success`/`Fail
 
 - Non-unique token indexes → [SEC-4](security-review.md) (resolved)
 - Plaintext token storage → [SEC-1](security-review.md) (resolved: digests at rest by default)
-- No refresh rotation → [SEC-2](security-review.md) (resolved, opt-in `rotation_enabled`)
-- Default `:both` token location + GET `info` → [SEC-3](security-review.md) (documented; default unchanged)
+- No refresh rotation → [SEC-2](security-review.md) (resolved; `rotation_enabled` is on by default since 1.0)
+- Default `:both` token location + GET `info` → [SEC-3](security-review.md) (resolved: default `:header` since 1.0)

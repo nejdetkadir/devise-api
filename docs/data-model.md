@@ -12,6 +12,7 @@ From the generator template (`lib/devise/api/generators/templates/migration.rb.e
 | `access_token` | string | no | yes, **unique** | SHA-256 hex digest of the access token (raw value when `hash_tokens` is off) |
 | `refresh_token` | string | yes | yes, **unique** | digest of the refresh token; `nil` when refresh disabled |
 | `expires_in` | integer | no | — | access-token TTL in seconds, snapshotted at creation |
+| `refresh_token_expires_in` | integer | yes | — | refresh-token TTL in seconds, snapshotted at creation (`NULL` when refresh is disabled, or for rows created before 1.0 — those use the current config) |
 | `revoked_at` | datetime | yes | — | non-nil ⇒ revoked |
 | `previous_refresh_token` | string | yes | yes | the (digested) refresh token this row was minted from |
 | `created_at` / `updated_at` | datetime | no | — | expiry math is based on `created_at` |
@@ -57,8 +58,8 @@ stateDiagram-v2
     note right of refreshable
         refresh mints a NEW row with
         previous_refresh_token = old refresh_token.
-        Default: the old row is NOT revoked or deleted.
-        With rotation_enabled: the old row is revoked.
+        Default (rotation_enabled): the old row is revoked.
+        With rotation disabled: the old row is NOT revoked.
     end note
     refreshable --> [*]
 ```
@@ -66,7 +67,7 @@ stateDiagram-v2
 Predicates on `Token`:
 
 - `expired?` — `Time.current > created_at + expires_in.seconds`, unless `access_token.expires_in_infinite.(owner)`. The per-row `expires_in` snapshot means config changes only affect *new* tokens.
-- `refresh_token_expired?` — `Time.current > created_at + Devise.api.config.refresh_token.expires_in.seconds`, unless infinite. **Not** snapshotted — reads current config, so changing `refresh_token.expires_in` retroactively re-times existing tokens.
+- `refresh_token_expired?` — `Time.current > created_at + refresh_token_expires_in`, unless infinite. The lifetime is snapshotted per row like `expires_in`, so config changes only affect new tokens; rows from before 1.0 (`NULL`) fall back to the current `refresh_token.expires_in`.
 - `revoked?` — `revoked_at.present?`. `active?` = not expired and not revoked.
 
 Mutators: `revoke!` (stamps `revoked_at`, idempotent) and `revoke_family!` (walks to the chain root via `previous_refresh`, then revokes the root and every descendant via `refreshes` — used by refresh-token reuse detection).
@@ -78,10 +79,10 @@ The model also filters `access_token`/`refresh_token`/`previous_refresh_token` f
 `TokensService::Refresh`:
 
 1. Controller finds the row by `refresh_token` column; rejects unknown (`invalid_refresh_token`, 400) or revoked (`revoked_token`, 401) tokens.
-2. With `refresh_token.rotation_enabled`, a presented token that is revoked **or already has `refreshes`** is treated as reuse: the whole family is revoked (`revoke_family!`) and `revoked_token` is returned.
+2. With `refresh_token.rotation_enabled` (default), a presented token that is revoked **or already has `refreshes`** is treated as reuse: the whole family is revoked (`revoke_family!`) and `revoked_token` is returned.
 3. Service rejects if `refresh_token_expired?` (`expired_refresh_token`).
 4. Otherwise mints a **new** token row (`previous_refresh_token` = the presented refresh token) and returns it. With rotation enabled, the presented token is revoked in the same transaction.
-5. **Without rotation (the default)** the old row keeps its state: its access token stays usable until its own expiry, and its refresh token **can be presented again** until the refresh-token TTL passes — see [analysis/security-review.md](analysis/security-review.md) (SEC-2, resolved via the opt-in flag).
+5. **With rotation disabled** (`rotation_enabled = false`) the old row keeps its state: its access token stays usable until its own expiry, and its refresh token **can be presented again** until the refresh-token TTL passes — see [analysis/security-review.md](analysis/security-review.md) (SEC-2, resolved via the opt-in flag).
 
 Revoking (`TokensService::Revoke`) only stamps `revoked_at` on the *presented access token's row* — not the whole chain, and not other sessions.
 

@@ -17,8 +17,6 @@ module Devise
             locked: record.access_locked?,
             max_attempts: ::Devise.maximum_attempts,
             failed_attempts: record.failed_attempts,
-            # Deprecated misspelling kept for backward compatibility; will be removed in the next major release
-            failed_attemps: record.failed_attempts,
             locked_at: record.locked_at,
             unlock_at: unlock_at
           }.compact

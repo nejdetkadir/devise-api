@@ -10,9 +10,9 @@ All endpoints are drawn by `devise_for :<scope>` for any model with the `:api` m
 | `revoke_user_tokens` | POST | `/users/tokens/revoke` | `revoke` | access token (silently no-ops if absent/invalid) |
 | `info_user_tokens` | GET | `/users/tokens/info` | `info` | access token (via `authenticate_devise_api_token!`) |
 
-Tokens are sent per `authorization` config (default `:both`): `Authorization: Bearer <token>` header **or** `access_token` query/body param (params win over header). The **same extraction** is used for access and refresh tokens — `refresh` expects the *refresh* token in the same slot.
+Tokens are sent per `authorization` config (default `:header`): the `Authorization: Bearer <token>` header; with `:params`/`:both` also an `access_token` query/body param (params win over header under `:both`). The **same extraction** is used for access and refresh tokens — `refresh` expects the *refresh* token in the same slot.
 
-With `refresh_token.rotation_enabled` (default off), a successful `refresh` also revokes the presented refresh token, and presenting a rotated/revoked refresh token again revokes its whole token family and returns `revoked_token` (reuse detection).
+With `refresh_token.rotation_enabled` (default **on**), a successful `refresh` also revokes the presented refresh token, and presenting a rotated/revoked refresh token again revokes its whole token family and returns `revoked_token` (reuse detection).
 
 ## Success payloads
 
@@ -55,13 +55,13 @@ Built by `Devise::Api::Responses::ErrorResponse` (`lib/devise/api/responses/erro
 {
   "error": "<error_type>",
   "error_description": ["human readable message(s)"],
-  "lockable":   { "locked": true, "max_attempts": 5, "failed_attempts": 5, "failed_attemps": 5, "locked_at": "...", "unlock_at": "..." },
+  "lockable":   { "locked": true, "max_attempts": 5, "failed_attempts": 5, "locked_at": "...", "unlock_at": "..." },
   "confirmable": { "confirmed": false, "confirmation_sent_at": "..." }
 }
 ```
 
 - `lockable` / `confirmable` blocks appear **only** for `invalid_authentication` errors on models with those Devise modules (`compact` removes them otherwise), and only while `error_response.verbose_account_state` is `true` (the default) and `paranoid` is `false` — see [configuration.md](configuration.md).
-- `failed_attempts` is the canonical key; `failed_attemps` is the original shipped typo, kept for backward compatibility until the next major release (see [analysis/known-issues.md](analysis/known-issues.md)).
+- The misspelled `failed_attemps` key shipped in 0.x was removed in 1.0 — read `failed_attempts`.
 - `error_description` comes from `record.errors.full_messages` when a record with validation errors is attached; otherwise from `config/locales/en.yml` under `devise.api.error_response.<error>`. With `paranoid` enabled, `invalid_authentication` always uses the generic message (no locked/unconfirmed specialization).
 
 ## Error catalog

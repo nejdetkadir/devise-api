@@ -40,8 +40,8 @@ RSpec.describe Devise::Api::Configuration do
         expect(config.refresh_token.expires_in_infinite.call).to eq false
       end
 
-      it 'rotation_enabled is false' do
-        expect(config.refresh_token.rotation_enabled).to eq false
+      it 'rotation_enabled is true' do
+        expect(config.refresh_token.rotation_enabled).to eq true
       end
 
       it 'generator returns a token string with using Devise.friendly_token' do
@@ -83,8 +83,8 @@ RSpec.describe Devise::Api::Configuration do
         expect(config.authorization.scheme).to eq 'Bearer'
       end
 
-      it 'location is both' do
-        expect(config.authorization.location).to eq :both
+      it 'location is header' do
+        expect(config.authorization.location).to eq :header
       end
 
       it 'params_key is access_token' do
@@ -146,8 +146,8 @@ RSpec.describe Devise::Api::Configuration do
       config.config.refresh_token.enabled = false
       config.config.sign_up.enabled = false
       config.config.sign_up.extra_fields = [:name]
-      config.config.authorization.location = :header
-      config.config.refresh_token.rotation_enabled = true
+      config.config.authorization.location = :both
+      config.config.refresh_token.rotation_enabled = false
       config.config.error_response.verbose_account_state = false
       config.config.paranoid = true
     end
@@ -158,8 +158,8 @@ RSpec.describe Devise::Api::Configuration do
       expect(config.refresh_token.enabled).to eq false
       expect(config.sign_up.enabled).to eq false
       expect(config.sign_up.extra_fields).to eq [:name]
-      expect(config.authorization.location).to eq :header
-      expect(config.refresh_token.rotation_enabled).to eq true
+      expect(config.authorization.location).to eq :both
+      expect(config.refresh_token.rotation_enabled).to eq false
       expect(config.error_response.verbose_account_state).to eq false
       expect(config.paranoid).to eq true
     end
@@ -170,8 +170,8 @@ RSpec.describe Devise::Api::Configuration do
       expect(other_config.access_token.expires_in).to eq 1.hour
       expect(other_config.refresh_token.enabled).to eq true
       expect(other_config.sign_up.enabled).to eq true
-      expect(other_config.authorization.location).to eq :both
-      expect(other_config.refresh_token.rotation_enabled).to eq false
+      expect(other_config.authorization.location).to eq :header
+      expect(other_config.refresh_token.rotation_enabled).to eq true
       expect(other_config.error_response.verbose_account_state).to eq true
       expect(other_config.paranoid).to eq false
     end

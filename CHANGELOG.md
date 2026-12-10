@@ -8,11 +8,14 @@ Work toward 1.0.0 — see [docs/roadmap.md](docs/roadmap.md).
 - `api.authorize_token_issuance` — a hook that can veto token issuance on sign in (after the password check), refresh and sign up, e.g. for a second factor. Return `true`, `false` (→ `token_issuance_denied`, 401) or your own error Symbol (401, translated via `devise.api.error_response.<symbol>` when defined). `SignIn`/`SignUp`/`Refresh` services accept an optional `request:`; `ErrorResponse.new` accepts `status:`
 
 ### Security
+- **Breaking:** secure defaults — `authorization.location` defaults to `:header` (was `:both`; params-based tokens leak into logs) and `refresh_token.rotation_enabled` defaults to `true` (was `false`). Set them back explicitly if you need the old behavior
 - **Breaking:** tokens are stored as SHA-256 digests (`api.hash_tokens`, default `true`); raw tokens are only returned at issuance. `Token#access_token`/`#refresh_token` now return digests — use `#plaintext_access_token`/`#plaintext_refresh_token` right after issuance and `Token.find_by_access_token(raw)`/`.find_by_refresh_token(raw)` for lookups. Existing installs: `rails g devise_api:upgrade` generates a migration that digests stored rows in place (sessions survive). See UPGRADING.md
 - **Breaking:** tokens of resource owners that are not `active_for_authentication?` (locked, unconfirmed outside `allow_unconfirmed_access_for`, or any host override) are now rejected with the new `inactive_resource_owner` error (401) and can no longer be refreshed. Sign-up of a not-yet-active owner returns `201` with the resource owner and `confirmable` notice but no tokens. Opt out with `api.require_active_resource_owner = false`
 - **Breaking:** the `/<scope>/tokens/*` endpoints only accept tokens of their own Devise scope (an `AdminUser` token is rejected on `/users/tokens/info` and `/users/tokens/refresh`, and ignored by `/users/tokens/revoke`). `authenticate_devise_api_token!` accepts an optional scope (`:user` or a model class) to do the same on your endpoints
 
 ### Changed
+- **Breaking:** the misspelled `failed_attemps` key was removed from lockable error payloads (use `failed_attempts`)
+- Refresh-token lifetime is snapshotted per row (`refresh_token_expires_in` column), so changing `refresh_token.expires_in` no longer re-times issued tokens; pre-1.0 rows fall back to the config. Existing installs: `rails g devise_api:upgrade` (KI-8)
 - **Breaking:** minimum supported versions are now Ruby 3.1, Rails 7.0 and Devise 4.8 (previously declared Ruby 2.7 / Rails 6.0 / Devise 4.7.2, which were never tested; Devise 4.7.x raised `NoMethodError` on lockable sign-in because `reset_failed_attempts!` only exists since Devise 4.8.0)
 - The gem now depends on `railties`, `actionpack` and `activerecord` instead of the whole `rails` gem
 - CI runs the full suite on every supported Rails line (7.0, 7.1, 7.2, 8.0, 8.1) and on pull requests

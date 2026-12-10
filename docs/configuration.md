@@ -26,10 +26,10 @@ Settings are read **at use time**, never cached at boot — changing them (e.g. 
 | Setting | Default | Type | Consumed by |
 |---|---|---|---|
 | `enabled` | `true` | bool | refresh action gate, `refresh_token` presence validation, `TokenResponse` (omits field), `Token.generate_uniq_refresh_token` (returns `nil` when disabled) |
-| `expires_in` | `1.week` | Duration | `Token#refresh_token_expired?` — computed from `created_at`, **not stored per-row** (a config change retroactively affects existing tokens) |
+| `expires_in` | `1.week` | Duration | `TokensService::Create` (snapshotted per row in `refresh_token_expires_in`), `Token#refresh_token_expired?` (`created_at + refresh_token_expires_in`; rows without a snapshot — created before 1.0 — use the current config) |
 | `expires_in_infinite` | `proc { \|owner\| false }` | proc → bool | `Token#refresh_token_expired?` |
 | `generator` | `proc { \|owner\| Devise.friendly_token(60) }` | proc → String | `Token.generate_uniq_refresh_token` |
-| `rotation_enabled` | `false` | bool | `TokensService::Refresh` (revokes the presented token in the same transaction as minting the new one) and the `refresh` action's reuse detection (a rotated/revoked refresh token presented again triggers `Token#revoke_family!`) |
+| `rotation_enabled` | `true` | bool | `TokensService::Refresh` (revokes the presented token in the same transaction as minting the new one) and the `refresh` action's reuse detection (a rotated/revoked refresh token presented again triggers `Token#revoke_family!`) |
 
 ## `sign_up`
 
@@ -74,7 +74,7 @@ Settings are read **at use time**, never cached at boot — changing them (e.g. 
 |---|---|---|
 | `key` | `'Authorization'` | header name read by `extract_devise_api_token_from_headers` |
 | `scheme` | `'Bearer'` | prefix stripped from the header; echoed as `token_type` in responses |
-| `location` | `:both` | `:header`, `:params`, or `:both` (params win); anything else raises `ArgumentError` |
+| `location` | `:header` | `:header`, `:params`, or `:both` (params win); anything else raises `ArgumentError`. Params-based tokens end up in access logs and `Referer` headers — keep `:header` unless a client cannot send headers |
 | `params_key` | `'access_token'` | param name read by `extract_devise_api_token_from_params` |
 
 ## Base classes (string names, `constantize`d at use sites)

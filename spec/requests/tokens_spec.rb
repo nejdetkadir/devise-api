@@ -224,7 +224,7 @@ RSpec.describe Devise::Api::TokensController, type: :request do
         expect(parsed_body.lockable.locked).to eq true
         expect(parsed_body.lockable.max_attempts).to eq Devise.maximum_attempts
         expect(parsed_body.lockable.failed_attempts).to eq user.reload.failed_attempts
-        expect(parsed_body.lockable.failed_attemps).to be_present
+        expect(parsed_body.lockable.to_h).not_to have_key(:failed_attemps)
         expect(parsed_body.lockable.locked_at.to_date).to eq user.locked_at.to_date
       end
 
@@ -288,7 +288,7 @@ RSpec.describe Devise::Api::TokensController, type: :request do
         expect(parsed_body.lockable.locked).to eq false
         expect(parsed_body.lockable.max_attempts).to eq Devise.maximum_attempts
         expect(parsed_body.lockable.failed_attempts).to eq 1
-        expect(parsed_body.lockable.failed_attemps).to eq 1
+        expect(parsed_body.lockable.failed_attempts).to eq 1
       end
 
       it 'lockable is incremented' do
@@ -328,6 +328,8 @@ RSpec.describe Devise::Api::TokensController, type: :request do
     end
 
     context 'when the token is valid and on the url param' do
+      include_context 'with tokens accepted in params'
+
       let(:user) { create(:user) }
       let(:devise_api_token) { create(:devise_api_token, resource_owner: user) }
 
@@ -373,6 +375,8 @@ RSpec.describe Devise::Api::TokensController, type: :request do
     end
 
     context 'when the token is invalid and on the url param' do
+      include_context 'with tokens accepted in params'
+
       before do
         get info_user_tokens_path(access_token: 'invalid'), as: :json
       end
@@ -485,6 +489,8 @@ RSpec.describe Devise::Api::TokensController, type: :request do
     end
 
     context 'when the refresh token is valid and on the url param' do
+      include_context 'with tokens accepted in params'
+
       let(:user) { create(:user) }
       let(:devise_api_token) { create(:devise_api_token, resource_owner: user) }
 
@@ -545,6 +551,8 @@ RSpec.describe Devise::Api::TokensController, type: :request do
     end
 
     context 'when the refresh token is invalid and on the url param' do
+      include_context 'with tokens accepted in params'
+
       let(:user) { create(:user) }
       let(:devise_api_token) { build(:devise_api_token, resource_owner: user) }
 
@@ -644,6 +652,8 @@ RSpec.describe Devise::Api::TokensController, type: :request do
     end
 
     context 'when the access token is valid and on the url param' do
+      include_context 'with tokens accepted in params'
+
       let(:user) { create(:user) }
       let(:devise_api_token) { create(:devise_api_token, resource_owner: user) }
 
@@ -682,6 +692,8 @@ RSpec.describe Devise::Api::TokensController, type: :request do
     end
 
     context 'when the access token is invalid and on the url param' do
+      include_context 'with tokens accepted in params'
+
       let(:user) { create(:user) }
       let(:devise_api_token) { build(:devise_api_token, resource_owner: user) }
 

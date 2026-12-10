@@ -92,6 +92,23 @@ RSpec.describe Devise::Api::Token do
         expect(devise_api_token.refresh_token_expired?).to eq false
       end
     end
+
+    context 'when the lifetime was snapshotted at issuance (KI-8)' do
+      let(:devise_api_token) { create(:devise_api_token, refresh_token_expires_in: 1.day.to_i, created_at: 2.days.ago) }
+
+      it 'uses the snapshot, not the current config' do
+        expect(Devise.api.config.refresh_token.expires_in).to eq 1.week
+        expect(devise_api_token.refresh_token_expired?).to eq true
+      end
+    end
+
+    context 'when the row predates the snapshot column (NULL)' do
+      let(:devise_api_token) { create(:devise_api_token, refresh_token_expires_in: nil, created_at: 2.days.ago) }
+
+      it 'falls back to the configured lifetime' do
+        expect(devise_api_token.refresh_token_expired?).to eq false
+      end
+    end
   end
 
   describe '#revoke!' do

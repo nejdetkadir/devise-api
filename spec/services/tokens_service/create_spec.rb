@@ -35,6 +35,18 @@ RSpec.describe Devise::Api::TokensService::Create do
         expect(result.success.expires_in).to eq(Devise.api.config.access_token.expires_in.to_i)
         expect(result.success.previous_refresh_token).to be_nil
       end
+
+      it 'snapshots the refresh token lifetime' do
+        expect(result.success.refresh_token_expires_in).to eq(1.week.to_i)
+      end
+
+      context 'when refresh tokens are disabled' do
+        before { allow(Devise.api.config.refresh_token).to receive(:enabled).and_return(false) }
+
+        it 'stores no refresh token lifetime' do
+          expect(result.success.refresh_token_expires_in).to be_nil
+        end
+      end
     end
 
     context 'when a previous refresh token is given' do

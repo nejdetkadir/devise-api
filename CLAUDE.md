@@ -13,7 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `docs/architecture.md` — components, boot sequence, request lifecycle (with diagrams)
 - `docs/api-reference.md` — endpoints, payloads, full error catalog
 - `docs/configuration.md`, `docs/data-model.md`, `docs/services.md`, `docs/extending.md`, `docs/testing.md`, `docs/development.md`
-- `docs/analysis/security-review.md` and `docs/analysis/known-issues.md` — the vetted backlog of security findings (SEC-*) and code-quality issues (KI-*). **Consult these before changing surprising code** (some quirks, like the `failed_attemps` response-field typo, are shipped public API), and update them when you fix an item.
+- `docs/analysis/security-review.md` and `docs/analysis/known-issues.md` — the vetted backlog of security findings (SEC-*) and code-quality issues (KI-*). **Consult these before changing surprising code** (response keys, error symbols and statuses are shipped public API — breaking changes need CHANGELOG + `UPGRADING.md` entries), and update them when you fix an item.
 
 Docs are contractual: a PR that changes behavior described in `docs/` must update the matching document.
 

@@ -19,6 +19,12 @@ module Devise
                              migration_version: migration_version)
         end
 
+        def snapshot_refresh_token_lifetime
+          migration_template('add_refresh_token_expires_in_to_devise_api_tokens.rb.erb',
+                             'db/migrate/add_refresh_token_expires_in_to_devise_api_tokens.rb',
+                             migration_version: migration_version)
+        end
+
         def self.next_migration_number(path)
           ActiveRecord::Generators::Base.next_migration_number(path)
         end
