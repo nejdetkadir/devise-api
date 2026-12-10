@@ -10,6 +10,8 @@ module Devise
       end
 
       class ErrorResponse
+        include AccountStateDetails
+
         attr_reader :request, :error, :record, :resource_class
 
         ERROR_TYPES = %i[
@@ -28,10 +30,12 @@ module Devise
           devise_api_token_revoke_error
           invalid_authentication
           inactive_resource_owner
+          token_issuance_denied
         ].freeze
 
         UNAUTHORIZED_ERRORS = %i[
           invalid_token expired_token expired_refresh_token revoked_token invalid_authentication inactive_resource_owner
+          token_issuance_denied
         ].freeze
 
         UNPROCESSABLE_STATUS = Responses.unprocessable_status
@@ -49,11 +53,13 @@ module Devise
           end
         end
 
-        def initialize(request, error:, record: nil, resource_class: nil)
+        # status overrides the per-type mapping (used for host-defined codes from api.authorize_token_issuance)
+        def initialize(request, error:, record: nil, resource_class: nil, status: nil)
           @request = request
           @error = error
           @record = record
           @resource_class = resource_class
+          @status_override = status
         end
 
         def body
@@ -66,6 +72,7 @@ module Devise
         end
 
         def status
+          return @status_override if @status_override
           return :unauthorized if unauthorized_status?
           return :bad_request if bad_request_status?
 
@@ -75,10 +82,19 @@ module Devise
         private
 
         def error_description
-          return [I18n.t("devise.api.error_response.#{error}")] if record.blank?
+          return [message_for(error)] if record.blank?
           return account_state_description if invalid_authentication_error? || inactive_resource_owner_error?
 
           record.errors.full_messages
+        end
+
+        # Built-in types always have a locale entry; host-defined codes (api.authorize_token_issuance) fall back to
+        # the generic issuance-denied message unless the host app defines devise.api.error_response.<code>
+        def message_for(error)
+          key = "devise.api.error_response.#{error}"
+          return I18n.t(key) if ERROR_TYPES.include?(error) || I18n.exists?(key)
+
+          I18n.t('devise.api.error_response.token_issuance_denied')
         end
 
         # Locked/unconfirmed accounts get a specific message unless paranoid; otherwise the error's own message
@@ -90,44 +106,7 @@ module Devise
             end
           end
 
-          [I18n.t("devise.api.error_response.#{error}")]
-        end
-
-        def devise_lockable_info
-          return nil unless verbose_account_state? && lockable_record? && invalid_authentication_error?
-
-          unlock_at = record.access_locked? ? record.locked_at + ::Devise.unlock_in : nil
-
-          {
-            locked: record.access_locked?,
-            max_attempts: ::Devise.maximum_attempts,
-            failed_attempts: record.failed_attempts,
-            # Deprecated misspelling kept for backward compatibility; will be removed in the next major release
-            failed_attemps: record.failed_attempts,
-            locked_at: record.locked_at,
-            unlock_at: unlock_at
-          }.compact
-        end
-
-        def devise_confirmable_info
-          return nil unless verbose_account_state? && confirmable_record? && invalid_authentication_error?
-
-          {
-            confirmed: record.confirmed?,
-            confirmation_sent_at: record.confirmed? ? nil : record.confirmation_sent_at
-          }.compact
-        end
-
-        def lockable_record?
-          record.present? && resource_class.present? && resource_class.supported_devise_modules.lockable?
-        end
-
-        def confirmable_record?
-          record.present? && resource_class.present? && resource_class.supported_devise_modules.confirmable?
-        end
-
-        def verbose_account_state?
-          !Devise.api.config.paranoid && Devise.api.config.error_response.verbose_account_state
+          [message_for(error)]
         end
 
         def unauthorized_status?

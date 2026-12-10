@@ -44,6 +44,12 @@ module Devise
       # restore the pre-1.0 behavior where tokens kept working for locked/unconfirmed owners.
       setting :require_active_resource_owner, default: true, reader: true
 
+      # Last word before a token is issued on sign in, sign up and refresh (e.g. a pending second factor).
+      # Return true to issue; false/nil to refuse with `token_issuance_denied`; a Symbol to refuse with that error
+      # code (description from `devise.api.error_response.<symbol>` when defined). `request` is nil when a service
+      # is called outside a controller.
+      setting :authorize_token_issuance, default: proc { |_resource_owner, _action, _request| true }, reader: true
+
       setting :base_token_model, default: 'Devise::Api::Token', reader: true
       setting :base_controller, default: '::DeviseController', reader: true
 

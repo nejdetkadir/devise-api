@@ -250,7 +250,7 @@ end
 }
 ```
 
-Common error types: `invalid_authentication` (401), `invalid_token` (401), `inactive_resource_owner` (401), `expired_token` (401), `revoked_token` (401), `expired_refresh_token` (401), `invalid_refresh_token` (400), `sign_up_disabled` (400), `resource_owner_create_error` (422). The complete catalog — every type, status, and trigger — lives in [docs/api-reference.md](docs/api-reference.md).
+Common error types: `invalid_authentication` (401), `invalid_token` (401), `inactive_resource_owner` (401), `token_issuance_denied` (401), `expired_token` (401), `revoked_token` (401), `expired_refresh_token` (401), `invalid_refresh_token` (400), `sign_up_disabled` (400), `resource_owner_create_error` (422). The complete catalog — every type, status, and trigger — lives in [docs/api-reference.md](docs/api-reference.md).
 
 ## Configuration
 
@@ -280,6 +280,7 @@ Devise.setup do |config|
     api.error_response.verbose_account_state = true # false hides lockable/confirmable details from errors
     api.paranoid = false # true makes unknown accounts indistinguishable from wrong passwords
     api.require_active_resource_owner = true # only issue/accept tokens for owners Devise considers active
+    api.authorize_token_issuance = ->(resource_owner, action, request) { true } # veto sign in/up/refresh (e.g. 2FA)
 
     # Token extraction
     api.authorization.key = 'Authorization'
@@ -385,6 +386,23 @@ api.after_successful_sign_up = lambda { |resource_owner, _token, _request|
 ```
 
 `before_*` return values are ignored — raise, or use a `before_action` in a subclassed controller, if you need to halt a request.
+
+### Gate token issuance (second factor, custom account state)
+
+`api.authorize_token_issuance` runs right before a token is issued — after the password check on `sign_in`, on `refresh`, and on `sign_up`. Return `true` to issue, `false` to refuse with `token_issuance_denied` (401), or a Symbol to refuse with your own error code:
+
+```ruby
+api.authorize_token_issuance = lambda { |user, action, request|
+  next true unless action == :sign_in && user.otp_required_for_login?
+
+  otp = request.params[:otp_attempt]
+  return :otp_required if otp.blank?
+
+  user.validate_and_consume_otp!(otp) ? true : :invalid_otp
+}
+```
+
+The client gets `{ "error": "otp_required", ... }` (401) and retries with `otp_attempt`. Add `devise.api.error_response.otp_required` to your locales for a custom description. A refused `sign_up` still creates the account but returns no tokens.
 
 ### Build your own services
 

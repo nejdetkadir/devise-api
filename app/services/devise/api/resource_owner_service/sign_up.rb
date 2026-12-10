@@ -6,10 +6,11 @@ module Devise
       class SignUp < Devise::Api::BaseService
         option :params, type: Types::Hash
         option :resource_class, type: Types::Class
+        option :request, optional: true
 
         # Success(token), or Success(resource_owner) without a token when the new owner is not yet active for
         # authentication (e.g. unconfirmed) and api.require_active_resource_owner is on — mirroring Devise, which
-        # does not sign such users in after registration.
+        # does not sign such users in after registration — or when api.authorize_token_issuance refuses.
         def call
           ActiveRecord::Base.transaction do
             resource_owner = yield create_resource_owner
@@ -32,7 +33,8 @@ module Devise
         end
 
         def issue_token?(resource_owner)
-          !Devise.api.config.require_active_resource_owner || resource_owner.active_for_authentication?
+          active = !Devise.api.config.require_active_resource_owner || resource_owner.active_for_authentication?
+          active && authorize_token_issuance(resource_owner, :sign_up, request).success?
         end
 
         def call_create_devise_api_token_service(resource_owner)

@@ -72,6 +72,7 @@ Source of truth: `ErrorResponse::ERROR_TYPES` + `#status`. Every symbol must hav
 |---|---|---|
 | `invalid_authentication` | 401 | `Authenticate` — bad password, locked, or unconfirmed account (description specializes per module state unless `paranoid`); with `paranoid` enabled, also returned when no account matches |
 | `invalid_token` | 401 | helpers `authenticate_devise_api_token!` (no/unknown access token, or a token of another scope when a scope is given — always enforced on `info`) |
+| `token_issuance_denied` | 401 | `SignIn` / `Refresh` — `authorize_token_issuance` returned `false`/`nil`. When it returns a Symbol, that symbol is the `error` (401) and the description comes from `devise.api.error_response.<symbol>` if the host app defines it, else this type's message |
 | `inactive_resource_owner` | 401 | helpers / `refresh` — the token is valid but its owner is not `active_for_authentication?` (locked, unconfirmed, host override). Description specializes to locked/unconfirmed unless `paranoid`. Disabled by `require_active_resource_owner = false` |
 | `expired_token` | 401 | helpers — access token past `expires_in` |
 | `expired_refresh_token` | 401 | `TokensService::Refresh` — refresh token past `refresh_token.expires_in` |

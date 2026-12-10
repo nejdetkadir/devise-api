@@ -56,6 +56,12 @@ Settings are read **at use time**, never cached at boot — changing them (e.g. 
 |---|---|---|
 | `require_active_resource_owner` | `true` | `authenticate_devise_api_token!` and the `refresh` action (reject with `inactive_resource_owner` when the owner is not `active_for_authentication?`), and `ResourceOwnerService::SignUp` (no token for a not-yet-active owner). `false` restores the pre-1.0 behavior where tokens kept working for locked/unconfirmed owners. |
 
+## `authorize_token_issuance`
+
+| Setting | Default | Consumed by |
+|---|---|---|
+| `authorize_token_issuance` | `proc { \|owner, action, request\| true }` | `BaseService#authorize_token_issuance`, called by `SignIn` (after `Authenticate`), `Refresh` (after the expiry check, before minting/rotating) and `SignUp` (after the account is saved). `true` issues the token; `false`/`nil` → `token_issuance_denied` (401); a Symbol → that error code (401, description from `devise.api.error_response.<code>` if defined, else the generic denial). `action` is `:sign_in`, `:sign_up` or `:refresh`; `request` is `nil` outside a controller. A refused sign-up keeps the account and returns it without tokens. |
+
 ## `authorization`
 
 | Setting | Default | Consumed by |

@@ -15,8 +15,8 @@ module Devise
 
         Devise.api.config.before_sign_up.call(sign_up_params, request, resource_class)
 
-        service = Devise::Api::ResourceOwnerService::SignUp.new(params: sign_up_params,
-                                                                resource_class: resource_class).call
+        service = Devise::Api::ResourceOwnerService::SignUp.new(params: sign_up_params, resource_class: resource_class,
+                                                                request: request).call
         return render_inactive_sign_up(service.success) if service.success? && !devise_api_token?(service.success)
 
         render_resource_owner_service_result(service, action: __method__)
@@ -25,8 +25,8 @@ module Devise
       def sign_in
         Devise.api.config.before_sign_in.call(sign_in_params, request, resource_class)
 
-        service = Devise::Api::ResourceOwnerService::SignIn.new(params: sign_in_params,
-                                                                resource_class: resource_class).call
+        service = Devise::Api::ResourceOwnerService::SignIn.new(params: sign_in_params, resource_class: resource_class,
+                                                                request: request).call
         render_resource_owner_service_result(service, action: __method__)
       end
 
@@ -81,7 +81,8 @@ module Devise
       def perform_refresh
         Devise.api.config.before_refresh.call(current_devise_api_refresh_token, request)
 
-        service = Devise::Api::TokensService::Refresh.new(devise_api_token: current_devise_api_refresh_token).call
+        service = Devise::Api::TokensService::Refresh.new(devise_api_token: current_devise_api_refresh_token,
+                                                          request: request).call
         return render_error_response(**service.failure) if service.failure?
 
         token = service.success
