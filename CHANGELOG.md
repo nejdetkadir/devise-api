@@ -5,6 +5,7 @@
 Work toward 1.0.0 — see [docs/roadmap.md](docs/roadmap.md).
 
 ### Added
+- Opt-in JSON endpoints for `:recoverable` and `:confirmable` models (`api.password_reset.enabled`, `api.confirmation.enabled`): `POST/PUT /<scope>/tokens/password_reset` and `POST/PUT /<scope>/tokens/confirmation`. A successful reset revokes the owner's session tokens and returns a new pair when Devise's `sign_in_after_reset_password` is on (addresses #35, #37)
 - Personal access tokens: `user.create_devise_api_personal_token!(name:, expires_in: nil)` issues named, non-refreshable tokens that optionally never expire, tracked with `last_used_at`, listed via `access_tokens.personal` and revoked with `revoke!`. Existing installs: `rails g devise_api:upgrade` adds the columns (addresses #50)
 - Opt-in Warden strategy (`api.warden_strategy = true`): Devise's `authenticate_user!`, `current_user` and `user_signed_in?` accept access tokens (no session writes, no trackable sign-in per request, same scope/expiry/revocation/active checks)
 - `Devise::Api::Token.prune!` and `rake devise_api:tokens:prune` delete token rows whose access and refresh tokens have both expired (previously nothing ever removed them)

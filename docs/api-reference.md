@@ -14,6 +14,17 @@ Tokens are sent per `authorization` config (default `:header`): the `Authorizati
 
 With `refresh_token.rotation_enabled` (default **on**), a successful `refresh` also revokes the presented refresh token, and presenting a rotated/revoked refresh token again revokes its whole token family and returns `revoked_token` (reuse detection).
 
+### Opt-in account endpoints
+
+Drawn only when the scope's model has the Devise module **and** the setting is on (`password_reset.enabled`, `confirmation.enabled`). Controllers: `Devise::Api::PasswordsController`, `Devise::Api::ConfirmationsController` (override with `devise_for :users, controllers: { api_passwords: …, api_confirmations: … }`).
+
+| Route helper | Verb | Path | Request | Response |
+|---|---|---|---|---|
+| `user_password_reset` | POST | `/users/tokens/password_reset` | `reset_password_keys` (usually `email`) | `202`; `422 password_reset_error` for an unknown account unless `Devise.paranoid`/`api.paranoid` |
+| `user_password_reset` | PUT/PATCH | `/users/tokens/password_reset` | `reset_password_token`, `password`, `password_confirmation` | `200` token body when `Devise.sign_in_after_reset_password`, the owner is active and `authorize_token_issuance` allows `:password_reset`; else `204`. `422 password_reset_error` (validation messages) on a bad token/password. On success: unlocks (email unlock strategy, like Devise) and revokes the owner's unrevoked **session** tokens |
+| `user_api_confirmation` | POST | `/users/tokens/confirmation` | `confirmation_keys` (usually `email`) | `202`; `422 confirmation_error` (e.g. already confirmed) unless paranoid |
+| `user_api_confirmation` | PUT/PATCH | `/users/tokens/confirmation` | `confirmation_token` | `200` with the resource owner object; `422 confirmation_error` on an invalid token |
+
 ## Success payloads
 
 Built by `Devise::Api::Responses::TokenResponse` (`lib/devise/api/responses/token_response.rb`).
@@ -84,6 +95,8 @@ Source of truth: `ErrorResponse::ERROR_TYPES` + `#status`. Every symbol must hav
 | `sign_up_disabled` | 400 | `sign_up` action when `sign_up.enabled` is false |
 | `invalid_resource_owner` | 400 | `TokensService::Create` — owner doesn't respond to `access_tokens` (model lacks `:api`) |
 | `resource_owner_create_error` | 422 | `SignUp` — model validation failure (description = validation messages) |
+| `password_reset_error` | 422 | `PasswordsController` — unknown account (not paranoid) or invalid reset token/password (description = validation messages) |
+| `confirmation_error` | 422 | `ConfirmationsController` — unknown/already confirmed account (not paranoid) or invalid confirmation token |
 | `devise_api_token_create_error` | 422 | `TokensService::Create` — token row failed to save |
 | `devise_api_token_revoke_error` | 422 | `TokensService::Revoke` — update failed |
 

@@ -4,6 +4,7 @@ module Devise
   module Api
     class TokensController < Devise.api.config.base_controller.constantize
       include Devise::Api::TokenParams
+      include Devise::Api::RendersResponses
 
       wrap_parameters false
       skip_before_action :verify_authenticity_token, raise: false
@@ -99,18 +100,6 @@ module Devise
         call_devise_trackable!(token.resource_owner)
         Devise.api.config.public_send("after_successful_#{action}").call(token.resource_owner, token, request)
         render_token_response(token, action: action)
-      end
-
-      def render_token_response(token, action:, **options)
-        token_response = Devise::Api::Responses::TokenResponse.new(request, token: token, action: action, **options)
-
-        render json: token_response.body, status: token_response.status
-      end
-
-      def render_error_response(**failure)
-        error_response = Devise::Api::Responses::ErrorResponse.new(request, resource_class: resource_class, **failure)
-
-        render json: error_response.body, status: error_response.status
       end
 
       # A revoked or already-refreshed refresh token presented again while rotation is enabled means the

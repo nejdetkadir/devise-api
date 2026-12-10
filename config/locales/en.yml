@@ -18,6 +18,8 @@ en:
         devise_api_token_revoke_error: "Token could not be revoked"
         inactive_resource_owner: "Your account is not active"
         token_issuance_denied: "A token cannot be issued for this account right now"
+        password_reset_error: "Password could not be reset"
+        confirmation_error: "Account could not be confirmed"
         lockable:
           locked: "Your account is locked"
         confirmable:

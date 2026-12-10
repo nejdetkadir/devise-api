@@ -75,6 +75,7 @@ What happens when a host app uses the gem — the "magic" is concentrated in `li
 6. `Devise::Api::Rails::Engine` (an isolated engine) makes `app/controllers`, `app/models` and `app/services` autoloadable. Nothing in `lib/` references an Active Record model at require time: the gem is required during `Bundler.require`, before the host app's initializers, and loading `ActiveRecord::Base` that early would make Rails drop the `config.active_record.*` settings those initializers set (and would capture `base_token_model` before the host configures it). `spec/devise/api/boot_spec.rb` guards this.
 7. `lib/devise/api/rails/routes.rb` reopens `ActionDispatch::Routing::Mapper` to define `#devise_api`, which Devise's `devise_for` dispatches to (because of the `route:` key in step 4). It draws, under `/<scope>/tokens` (path segment and controller both overridable):
    - `POST sign_up`, `POST sign_in`, `POST refresh`, `POST revoke`, `GET info`
+   - opt-in, per Devise module: `POST/PUT password_reset` (`:recoverable`, `password_reset.enabled`) and `POST/PUT confirmation` (`:confirmable`, `confirmation.enabled`) → `Devise::Api::PasswordsController` / `ConfirmationsController`. All controllers share `Devise::Api::TokenParams` and `Devise::Api::RendersResponses` (`app/controllers/concerns/devise/api/`).
 
 ## Request lifecycle
 

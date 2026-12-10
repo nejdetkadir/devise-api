@@ -72,7 +72,16 @@ Settings are read **at use time**, never cached at boot — changing them (e.g. 
 
 | Setting | Default | Consumed by |
 |---|---|---|
-| `authorize_token_issuance` | `proc { \|owner, action, request\| true }` | `BaseService#authorize_token_issuance`, called by `SignIn` (after `Authenticate`), `Refresh` (after the expiry check, before minting/rotating) and `SignUp` (after the account is saved). `true` issues the token; `false`/`nil` → `token_issuance_denied` (401); a Symbol → that error code (401, description from `devise.api.error_response.<code>` if defined, else the generic denial). `action` is `:sign_in`, `:sign_up` or `:refresh`; `request` is `nil` outside a controller. A refused sign-up keeps the account and returns it without tokens. |
+| `authorize_token_issuance` | `proc { \|owner, action, request\| true }` | `BaseService#authorize_token_issuance`, called by `SignIn` (after `Authenticate`), `Refresh` (after the expiry check, before minting/rotating) and `SignUp` (after the account is saved). `true` issues the token; `false`/`nil` → `token_issuance_denied` (401); a Symbol → that error code (401, description from `devise.api.error_response.<code>` if defined, else the generic denial). `action` is `:sign_in`, `:sign_up`, `:refresh` or `:password_reset`; `request` is `nil` outside a controller. A refused sign-up keeps the account and returns it without tokens. |
+
+## `password_reset` / `confirmation`
+
+| Setting | Default | Consumed by |
+|---|---|---|
+| `password_reset.enabled` | `false` | `Mapper#devise_api_account_routes` — draws `POST/PUT /<scope>/tokens/password_reset` for `:recoverable` models (`Devise::Api::PasswordsController`) |
+| `confirmation.enabled` | `false` | draws `POST/PUT /<scope>/tokens/confirmation` for `:confirmable` models (`Devise::Api::ConfirmationsController`) |
+
+Routes are drawn at boot, so set these in the initializer (not at request time).
 
 ## `authorization`
 

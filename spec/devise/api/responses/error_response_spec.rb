@@ -22,6 +22,8 @@ RSpec.describe Devise::Api::Responses::ErrorResponse do
         invalid_authentication
         inactive_resource_owner
         token_issuance_denied
+        password_reset_error
+        confirmation_error
       ]
     end
 
