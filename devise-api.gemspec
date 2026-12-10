@@ -22,7 +22,7 @@ Gem::Specification.new do |spec|
   # Ship only runtime code plus the user-facing docs; contributor/agent material (docs/, CLAUDE.md, .claude/, CI
   # config, lockfiles) stays in the repository.
   spec.files = Dir.chdir(__dir__) do
-    Dir['{app,config,lib}/**/*', 'CHANGELOG.md', 'LICENSE', 'README.md'].select { |f| File.file?(f) }
+    Dir['{app,config,lib}/**/*', 'CHANGELOG.md', 'LICENSE', 'README.md', 'UPGRADING.md'].select { |f| File.file?(f) }
   end
   spec.require_paths = ['lib']
 

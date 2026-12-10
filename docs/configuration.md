@@ -50,6 +50,12 @@ Settings are read **at use time**, never cached at boot — changing them (e.g. 
 |---|---|---|
 | `paranoid` | `false` | `Authenticate` (unknown account returns `invalid_authentication` instead of `invalid_email`/`invalid_login`) and `ErrorResponse` (always the generic description, never lockable/confirmable details). Mirrors Devise's `config.paranoid`: makes existent and non-existent accounts indistinguishable to callers. |
 
+## `hash_tokens`
+
+| Setting | Default | Consumed by |
+|---|---|---|
+| `hash_tokens` | `true` | `TokenSecrets` (`token_digest`, `find_by_*_token`, `plaintext_*` readers/writers) and the generators' uniqueness checks. `true` stores SHA-256 digests; `false` stores raw tokens (pre-1.0). Switching an existing install to `true` requires the `devise_api:upgrade` hashing migration first. |
+
 ## `require_active_resource_owner`
 
 | Setting | Default | Consumed by |

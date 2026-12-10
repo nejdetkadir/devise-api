@@ -1,0 +1,35 @@
+# frozen_string_literal: true
+
+require 'openssl'
+
+# devise-api 1.0 stores SHA-256 digests of tokens (api.hash_tokens). This replaces the raw values already stored with
+# their digests, so clients keep their sessions: they present the raw token, which devise-api now digests on lookup.
+# previous_refresh_token is digested too, keeping refresh chains (and rotation reuse detection) intact.
+#
+# Run it ONCE, together with deploying devise-api >= 1.0 (digesting twice would invalidate every token).
+class HashDeviseApiTokens < ActiveRecord::Migration<%= migration_version %>
+  class Token < ActiveRecord::Base
+    self.table_name = 'devise_api_tokens'
+  end
+
+  def up
+    Token.reset_column_information
+    Token.find_each do |token|
+      token.update_columns(
+        access_token: digest(token.access_token),
+        refresh_token: digest(token.refresh_token),
+        previous_refresh_token: digest(token.previous_refresh_token)
+      )
+    end
+  end
+
+  def down
+    raise ActiveRecord::IrreversibleMigration, 'token digests cannot be turned back into raw tokens'
+  end
+
+  private
+
+  def digest(value)
+    value && OpenSSL::Digest::SHA256.hexdigest(value)
+  end
+end

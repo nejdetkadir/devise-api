@@ -54,6 +54,8 @@ end
 
 Every lookup, association, and generator in the gem resolves through `Devise.api.config.base_token_model.constantize`, so the subclass is used everywhere consistently.
 
+Creating tokens yourself (seeds, tests, an OmniAuth callback): prefer `Devise::Api::TokensService::Create.new(resource_owner: user).call`, which returns the token with `#plaintext_access_token` / `#plaintext_refresh_token` set. If you build rows directly, assign `plaintext_access_token:` / `plaintext_refresh_token:` — the columns store digests.
+
 ## 5. Custom base controller
 
 `api.base_controller = 'Api::BaseController'` changes what `TokensController` inherits from. Caveat: the superclass is resolved when `TokensController` is first loaded, so set it in the Devise initializer (before any request). The base must provide Devise's controller API (`resource_class` etc.) — subclassing `DeviseController` or including its behavior is the safe route.

@@ -39,6 +39,10 @@ module Devise
 
       setting :paranoid, default: false, reader: true
 
+      # Store SHA-256 digests of access/refresh tokens instead of the raw values (raw tokens are only returned once,
+      # at issuance). Existing installs must hash their stored rows first: `rails g devise_api:upgrade`.
+      setting :hash_tokens, default: true, reader: true
+
       # Only issue and accept tokens for resource owners Devise considers active (`active_for_authentication?`:
       # not locked, confirmed or within `allow_unconfirmed_access_for`, plus any host override). Set to false to
       # restore the pre-1.0 behavior where tokens kept working for locked/unconfirmed owners.

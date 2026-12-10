@@ -178,7 +178,8 @@ RSpec.describe Devise::Api::Token do
       let(:generator) { double }
 
       before do
-        allow(generator).to receive(:call).and_return(existing_devise_api_token.access_token, 'uniq access token')
+        allow(generator).to receive(:call).and_return(existing_devise_api_token.plaintext_access_token,
+                                                      'uniq access token')
         allow(Devise.api.config.access_token).to receive(:generator).and_return(generator)
       end
 
@@ -196,7 +197,8 @@ RSpec.describe Devise::Api::Token do
       let(:generator) { double }
 
       before do
-        allow(generator).to receive(:call).and_return(existing_devise_api_token.refresh_token, 'uniq refresh token')
+        allow(generator).to receive(:call).and_return(existing_devise_api_token.plaintext_refresh_token,
+                                                      'uniq refresh token')
         allow(Devise.api.config.refresh_token).to receive(:generator).and_return(generator)
       end
 
@@ -260,6 +262,62 @@ RSpec.describe Devise::Api::Token do
       it 'requires an expires_in' do
         expect(devise_api_token.valid?).to eq false
         expect(devise_api_token.errors[:expires_in]).to be_present
+      end
+    end
+  end
+
+  describe 'token hashing (api.hash_tokens)' do
+    let(:devise_api_token) { create(:devise_api_token) }
+
+    it 'stores SHA-256 digests, never the raw tokens' do
+      row = described_class.connection.select_one(
+        described_class.where(id: devise_api_token.id).select(:access_token, :refresh_token).to_sql
+      )
+
+      expect(row['access_token']).to eq(OpenSSL::Digest::SHA256.hexdigest(devise_api_token.plaintext_access_token))
+      expect(row['refresh_token']).to eq(OpenSSL::Digest::SHA256.hexdigest(devise_api_token.plaintext_refresh_token))
+    end
+
+    it 'finds tokens by their raw value' do
+      expect(described_class.find_by_access_token(devise_api_token.plaintext_access_token)).to eq(devise_api_token)
+      expect(described_class.find_by_refresh_token(devise_api_token.plaintext_refresh_token)).to eq(devise_api_token)
+    end
+
+    it 'does not find tokens by their stored digest' do
+      expect(described_class.find_by_access_token(devise_api_token.access_token)).to be_nil
+    end
+
+    it 'returns nil for blank lookups' do
+      expect(described_class.find_by_access_token(nil)).to be_nil
+      expect(described_class.find_by_refresh_token('')).to be_nil
+    end
+
+    it 'only knows the raw tokens in memory, right after issuance' do
+      reloaded = described_class.find(devise_api_token.id)
+
+      expect(reloaded.plaintext_access_token).to be_nil
+      expect(reloaded.plaintext_refresh_token).to be_nil
+    end
+
+    it 'never prints the raw tokens in #inspect' do
+      expect(devise_api_token.inspect).not_to include(devise_api_token.plaintext_access_token)
+    end
+
+    context 'when hashing is disabled' do
+      around do |example|
+        Devise.api.config.hash_tokens = false
+        example.run
+      ensure
+        Devise.api.config.hash_tokens = true
+      end
+
+      it 'stores and looks up the raw tokens (pre-1.0 behavior)' do
+        reloaded = described_class.find(devise_api_token.id)
+
+        expect(reloaded.access_token).to eq(devise_api_token.plaintext_access_token)
+        expect(reloaded.plaintext_access_token).to eq(reloaded.access_token)
+        expect(reloaded.plaintext_refresh_token).to eq(reloaded.refresh_token)
+        expect(described_class.find_by_access_token(devise_api_token.plaintext_access_token)).to eq(reloaded)
       end
     end
   end

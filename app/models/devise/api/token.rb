@@ -8,6 +8,8 @@ module Devise
     class Token < ::ActiveRecord::Base
       self.table_name = 'devise_api_tokens'
 
+      include TokenSecrets
+
       # Redact raw token secrets from #inspect / pretty_print output (see also the
       # devise.api.filter_parameters engine initializer for request-log filtering)
       self.filter_attributes += %i[access_token refresh_token previous_refresh_token]
@@ -80,7 +82,7 @@ module Devise
         loop do
           token = Devise.api.config.access_token.generator.call(resource_owner)
 
-          break token unless Devise.api.config.base_token_model.constantize.exists?(access_token: token)
+          break token unless exists?(access_token: token_digest(token))
         end
       end
 
@@ -90,7 +92,7 @@ module Devise
         loop do
           token = Devise.api.config.refresh_token.generator.call(resource_owner)
 
-          break token unless Devise.api.config.base_token_model.constantize.exists?(refresh_token: token)
+          break token unless exists?(refresh_token: token_digest(token))
         end
       end
 

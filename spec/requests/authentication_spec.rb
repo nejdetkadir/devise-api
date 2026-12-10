@@ -23,7 +23,7 @@ RSpec.describe 'Authentication', type: :request do
       let(:devise_api_token) { create(:devise_api_token, resource_owner: user) }
 
       before do
-        get home_path(access_token: devise_api_token.access_token), as: :json
+        get home_path(access_token: devise_api_token.plaintext_access_token), as: :json
       end
 
       it 'returns the correct response' do

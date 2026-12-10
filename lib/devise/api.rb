@@ -10,6 +10,7 @@ require_relative 'api/responses/account_state_details'
 require_relative 'api/responses/error_response'
 require_relative 'api/responses/token_response'
 require_relative 'api/generators/install_generator'
+require_relative 'api/generators/upgrade_generator'
 
 # rubocop:disable Style/ClassVars
 module Devise

@@ -61,7 +61,7 @@ RSpec.describe Devise::Api::TokensService::Create do
 
       it 'retries with a freshly generated token' do
         allow(Devise::Api::Token).to receive(:generate_uniq_access_token)
-          .and_return(existing_token.access_token, SecureRandom.hex(32))
+          .and_return(existing_token.plaintext_access_token, SecureRandom.hex(32))
 
         expect(result).to be_success
         expect(result.success).to be_persisted
@@ -69,7 +69,8 @@ RSpec.describe Devise::Api::TokensService::Create do
       end
 
       it 'gives up and raises after exhausting the retries' do
-        allow(Devise::Api::Token).to receive(:generate_uniq_access_token).and_return(existing_token.access_token)
+        allow(Devise::Api::Token).to receive(:generate_uniq_access_token)
+          .and_return(existing_token.plaintext_access_token)
 
         expect { result }.to raise_error(ActiveRecord::RecordNotUnique)
         expect(Devise::Api::Token).to have_received(:generate_uniq_access_token)

@@ -40,8 +40,8 @@ module Devise
           return { resource_owner: default_resource_owner } if token.nil?
 
           {
-            token: token.access_token,
-            refresh_token: Devise.api.config.refresh_token.enabled ? token.refresh_token : nil,
+            token: token.plaintext_access_token,
+            refresh_token: Devise.api.config.refresh_token.enabled ? token.plaintext_refresh_token : nil,
             expires_in: token.expires_in,
             token_type: ::Devise.api.config.authorization.scheme,
             resource_owner: default_resource_owner

@@ -148,7 +148,7 @@ RSpec.describe Devise::Api::TokensController, type: :request do
 
       context 'and the token is on the url param' do
         before do
-          get home_path(access_token: devise_api_token.access_token), as: :json
+          get home_path(access_token: devise_api_token.plaintext_access_token), as: :json
         end
 
         it 'returns http unauthorized' do
@@ -172,7 +172,7 @@ RSpec.describe Devise::Api::TokensController, type: :request do
 
       context 'and the token is on the url param' do
         before do
-          get home_path(access_token: devise_api_token.access_token), as: :json
+          get home_path(access_token: devise_api_token.plaintext_access_token), as: :json
         end
 
         it 'returns http success' do

@@ -27,7 +27,7 @@ module Devise
 
           token = find_devise_api_token
           devise_api_token_model = Devise.api.config.base_token_model.constantize
-          @current_devise_api_refresh_token = devise_api_token_model.find_by(refresh_token: token)
+          @current_devise_api_refresh_token = devise_api_token_model.find_by_refresh_token(token)
         end
 
         def current_devise_api_token
@@ -35,7 +35,7 @@ module Devise
 
           token = find_devise_api_token
           devise_api_token_model = Devise.api.config.base_token_model.constantize
-          @current_devise_api_token = devise_api_token_model.find_by(access_token: token)
+          @current_devise_api_token = devise_api_token_model.find_by_access_token(token)
         end
 
         def current_devise_api_user

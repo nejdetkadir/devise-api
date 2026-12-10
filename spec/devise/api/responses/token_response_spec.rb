@@ -16,8 +16,8 @@ RSpec.describe Devise::Api::Responses::TokenResponse do
     FactoryBot.build(
       :devise_api_token,
       resource_owner: resource_owner,
-      access_token: 'access_token',
-      refresh_token: 'refresh_token',
+      plaintext_access_token: 'access_token',
+      plaintext_refresh_token: 'refresh_token',
       expires_in: 3600
     )
   end

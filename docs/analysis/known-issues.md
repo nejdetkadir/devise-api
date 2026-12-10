@@ -51,6 +51,6 @@ All six `spec/services/**` files now assert the monad contracts (`Success`/`Fail
 ## Cross-references into security review
 
 - Non-unique token indexes → [SEC-4](security-review.md) (resolved)
-- Plaintext token storage → [SEC-1](security-review.md) (open; log filtering shipped)
+- Plaintext token storage → [SEC-1](security-review.md) (resolved: digests at rest by default)
 - No refresh rotation → [SEC-2](security-review.md) (resolved, opt-in `rotation_enabled`)
 - Default `:both` token location + GET `info` → [SEC-3](security-review.md) (documented; default unchanged)

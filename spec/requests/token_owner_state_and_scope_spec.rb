@@ -19,7 +19,7 @@ RSpec.describe 'Token owner state and scope', type: :request do
       end
 
       it 'rejects the access token on host endpoints with the locked description' do
-        get home_path, headers: bearer(user_token.access_token), as: :json
+        get home_path, headers: bearer(user_token.plaintext_access_token), as: :json
 
         expect(response).to have_http_status(:unauthorized)
         expect(parsed_body.error).to eq 'inactive_resource_owner'
@@ -27,7 +27,7 @@ RSpec.describe 'Token owner state and scope', type: :request do
       end
 
       it 'rejects the access token on the info endpoint' do
-        get info_user_tokens_path, headers: bearer(user_token.access_token), as: :json
+        get info_user_tokens_path, headers: bearer(user_token.plaintext_access_token), as: :json
 
         expect(response).to have_http_status(:unauthorized)
         expect(parsed_body.error).to eq 'inactive_resource_owner'
@@ -35,7 +35,7 @@ RSpec.describe 'Token owner state and scope', type: :request do
 
       it 'refuses to refresh and mints no new token' do
         expect do
-          post refresh_user_tokens_path, headers: bearer(user_token.refresh_token), as: :json
+          post refresh_user_tokens_path, headers: bearer(user_token.plaintext_refresh_token), as: :json
         end.not_to change(Devise::Api::Token, :count)
 
         expect(response).to have_http_status(:unauthorized)
@@ -43,7 +43,7 @@ RSpec.describe 'Token owner state and scope', type: :request do
       end
 
       it 'still lets the owner revoke the token' do
-        post revoke_user_tokens_path, headers: bearer(user_token.access_token), as: :json
+        post revoke_user_tokens_path, headers: bearer(user_token.plaintext_access_token), as: :json
 
         expect(response).to have_http_status(:no_content)
         expect(user_token.reload).to be_revoked
@@ -58,7 +58,7 @@ RSpec.describe 'Token owner state and scope', type: :request do
         end
 
         it 'uses the generic description' do
-          get home_path, headers: bearer(user_token.access_token), as: :json
+          get home_path, headers: bearer(user_token.plaintext_access_token), as: :json
 
           expect(parsed_body.error_description)
             .to eq([I18n.t('devise.api.error_response.inactive_resource_owner')])
@@ -74,10 +74,10 @@ RSpec.describe 'Token owner state and scope', type: :request do
         end
 
         it 'keeps the pre-1.0 behavior (token works, refresh mints a new pair)' do
-          get home_path, headers: bearer(user_token.access_token), as: :json
+          get home_path, headers: bearer(user_token.plaintext_access_token), as: :json
           expect(response).to have_http_status(:ok)
 
-          post refresh_user_tokens_path, headers: bearer(user_token.refresh_token), as: :json
+          post refresh_user_tokens_path, headers: bearer(user_token.plaintext_refresh_token), as: :json
           expect(response).to have_http_status(:ok)
         end
       end
@@ -87,7 +87,7 @@ RSpec.describe 'Token owner state and scope', type: :request do
       let(:user) { create(:user, :unconfirmed) }
 
       it 'rejects the access token with the unconfirmed description' do
-        get home_path, headers: bearer(user_token.access_token), as: :json
+        get home_path, headers: bearer(user_token.plaintext_access_token), as: :json
 
         expect(response).to have_http_status(:unauthorized)
         expect(parsed_body.error).to eq 'inactive_resource_owner'
@@ -102,7 +102,7 @@ RSpec.describe 'Token owner state and scope', type: :request do
       end
 
       it 'rejects the access token with the generic description' do
-        get home_path, headers: bearer(user_token.access_token), as: :json
+        get home_path, headers: bearer(user_token.plaintext_access_token), as: :json
 
         expect(parsed_body.error).to eq 'inactive_resource_owner'
         expect(parsed_body.error_description)
@@ -113,7 +113,7 @@ RSpec.describe 'Token owner state and scope', type: :request do
 
   describe 'scope isolation on the token endpoints' do
     it 'rejects an access token of another scope on info' do
-      get info_user_tokens_path, headers: bearer(admin_token.access_token), as: :json
+      get info_user_tokens_path, headers: bearer(admin_token.plaintext_access_token), as: :json
 
       expect(response).to have_http_status(:unauthorized)
       expect(parsed_body.error).to eq 'invalid_token'
@@ -122,7 +122,7 @@ RSpec.describe 'Token owner state and scope', type: :request do
     it 'rejects a refresh token of another scope and mints nothing' do
       admin_token
       expect do
-        post refresh_user_tokens_path, headers: bearer(admin_token.refresh_token), as: :json
+        post refresh_user_tokens_path, headers: bearer(admin_token.plaintext_refresh_token), as: :json
       end.not_to change(Devise::Api::Token, :count)
 
       expect(response).to have_http_status(:bad_request)
@@ -130,14 +130,14 @@ RSpec.describe 'Token owner state and scope', type: :request do
     end
 
     it 'does not revoke a token of another scope' do
-      post revoke_user_tokens_path, headers: bearer(admin_token.access_token), as: :json
+      post revoke_user_tokens_path, headers: bearer(admin_token.plaintext_access_token), as: :json
 
       expect(response).to have_http_status(:no_content)
       expect(admin_token.reload).not_to be_revoked
     end
 
     it 'accepts the token on its own scope' do
-      get info_admin_user_tokens_path, headers: bearer(admin_token.access_token), as: :json
+      get info_admin_user_tokens_path, headers: bearer(admin_token.plaintext_access_token), as: :json
 
       expect(response).to have_http_status(:ok)
     end
@@ -145,21 +145,21 @@ RSpec.describe 'Token owner state and scope', type: :request do
 
   describe 'authenticate_devise_api_token! with a scope' do
     it 'accepts the matching scope' do
-      get user_only_path, headers: bearer(user_token.access_token), as: :json
+      get user_only_path, headers: bearer(user_token.plaintext_access_token), as: :json
 
       expect(response).to have_http_status(:ok)
       expect(JSON.parse(response.body)).to eq('owner' => 'User')
     end
 
     it 'rejects tokens of another scope' do
-      get user_only_path, headers: bearer(admin_token.access_token), as: :json
+      get user_only_path, headers: bearer(admin_token.plaintext_access_token), as: :json
 
       expect(response).to have_http_status(:unauthorized)
       expect(parsed_body.error).to eq 'invalid_token'
     end
 
     it 'without a scope accepts any devise :api model (documented behavior)' do
-      get home_path, headers: bearer(admin_token.access_token), as: :json
+      get home_path, headers: bearer(admin_token.plaintext_access_token), as: :json
 
       expect(response).to have_http_status(:ok)
     end
