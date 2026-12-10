@@ -80,6 +80,8 @@ Source of truth: `ErrorResponse::ERROR_TYPES` + `#status`. Every symbol must hav
 | `devise_api_token_create_error` | 422 | `TokensService::Create` — token row failed to save |
 | `devise_api_token_revoke_error` | 422 | `TokensService::Revoke` — update failed |
 
+422 responses use the `:unprocessable_content` status symbol on Rack >= 3.1 and `:unprocessable_entity` on Rack 2.2 (Rails 7.0) — `ErrorResponse#status` returns whichever the running Rack supports (`ErrorResponse::UNPROCESSABLE_STATUS`); the HTTP code is 422 either way.
+
 ## Accepted parameters
 
 - **sign_in**: `resource_class.authentication_keys` (usually `email`) + Devise's default sign-in params (`password`, `remember_me`).

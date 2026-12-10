@@ -15,17 +15,15 @@ Gem::Specification.new do |spec|
   spec.license = 'MIT'
   spec.required_ruby_version = '>= 3.1.0'
 
-  spec.metadata['homepage_uri'] = spec.homepage
   spec.metadata['source_code_uri'] = spec.homepage
+  spec.metadata['bug_tracker_uri'] = "#{spec.homepage}/issues"
   spec.metadata['changelog_uri'] = "#{spec.homepage}/blob/main/CHANGELOG.md"
 
+  # Ship only runtime code plus the user-facing docs; contributor/agent material (docs/, CLAUDE.md, .claude/, CI
+  # config, lockfiles) stays in the repository.
   spec.files = Dir.chdir(__dir__) do
-    `git ls-files -z`.split("\x0").reject do |f|
-      (f == __FILE__) || f.match(%r{\A(?:(?:bin|test|spec|features)/|\.(?:git|circleci)|appveyor)})
-    end
+    Dir['{app,config,lib}/**/*', 'CHANGELOG.md', 'LICENSE', 'README.md'].select { |f| File.file?(f) }
   end
-  spec.bindir = 'exe'
-  spec.executables = spec.files.grep(%r{\Aexe/}) { |f| File.basename(f) }
   spec.require_paths = ['lib']
 
   # Supported range is verified in CI by gemfiles/rails_*.gemfile (see docs/testing.md).

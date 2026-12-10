@@ -408,7 +408,7 @@ def create
   if result.success?
     render json: result.success, status: :created
   else
-    render json: result.failure, status: :unprocessable_entity
+    render json: result.failure, status: 422
   end
 end
 ```

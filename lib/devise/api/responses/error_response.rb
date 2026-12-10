@@ -3,6 +3,12 @@
 module Devise
   module Api
     module Responses
+      # HTTP 422. Rack 3.1 renamed the symbol (:unprocessable_entity is deprecated and warns); Rack 2.2,
+      # used by Rails 7.0, only knows the old name.
+      def self.unprocessable_status(codes = ::Rack::Utils::SYMBOL_TO_STATUS_CODE)
+        codes.key?(:unprocessable_content) ? :unprocessable_content : :unprocessable_entity
+      end
+
       class ErrorResponse
         attr_reader :request, :error, :record, :resource_class
 
@@ -26,6 +32,8 @@ module Devise
         UNAUTHORIZED_ERRORS = %i[
           invalid_token expired_token expired_refresh_token revoked_token invalid_authentication
         ].freeze
+
+        UNPROCESSABLE_STATUS = Responses.unprocessable_status
 
         BAD_REQUEST_ERRORS = %i[
           invalid_email invalid_login invalid_refresh_token refresh_token_disabled sign_up_disabled
@@ -60,7 +68,7 @@ module Devise
           return :unauthorized if unauthorized_status?
           return :bad_request if bad_request_status?
 
-          :unprocessable_entity
+          UNPROCESSABLE_STATUS
         end
 
         private

@@ -252,7 +252,7 @@ RSpec.describe Devise::Api::Responses::ErrorResponse do
     let(:error_response) { described_class.new(nil, error: :resource_owner_create_error, record: record) }
 
     it 'has a status of 422' do
-      expect(error_response.status).to eq :unprocessable_entity
+      expect(error_response.status).to eq described_class::UNPROCESSABLE_STATUS
     end
 
     it 'has a body with an error and error description' do
@@ -271,7 +271,7 @@ RSpec.describe Devise::Api::Responses::ErrorResponse do
     let(:error_response) { described_class.new(nil, error: :devise_api_token_create_error, record: record) }
 
     it 'has a status of 422' do
-      expect(error_response.status).to eq :unprocessable_entity
+      expect(error_response.status).to eq described_class::UNPROCESSABLE_STATUS
     end
 
     it 'has a body with an error and error description' do
@@ -290,7 +290,7 @@ RSpec.describe Devise::Api::Responses::ErrorResponse do
     let(:error_response) { described_class.new(nil, error: :devise_api_token_revoke_error, record: record) }
 
     it 'has a status of 422' do
-      expect(error_response.status).to eq :unprocessable_entity
+      expect(error_response.status).to eq described_class::UNPROCESSABLE_STATUS
     end
 
     it 'has a body with an error and error description' do
@@ -427,6 +427,16 @@ RSpec.describe Devise::Api::Responses::ErrorResponse do
       )
 
       expect(I18n).to have_received(:t).with('devise.api.error_response.confirmable.unconfirmed')
+    end
+  end
+
+  describe 'Devise::Api::Responses.unprocessable_status' do
+    it 'uses :unprocessable_content when Rack knows it (Rack >= 3.1)' do
+      expect(Devise::Api::Responses.unprocessable_status({ unprocessable_content: 422 })).to eq :unprocessable_content
+    end
+
+    it 'falls back to :unprocessable_entity on older Rack (Rails 7.0 ships Rack 2.2)' do
+      expect(Devise::Api::Responses.unprocessable_status({ unprocessable_entity: 422 })).to eq :unprocessable_entity
     end
   end
 end
