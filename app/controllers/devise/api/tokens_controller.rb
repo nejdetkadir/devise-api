@@ -14,7 +14,7 @@ module Devise
       respond_to :json
 
       def sign_up
-        return render_error_response(error: :sign_up_disabled) unless Devise.api.config.sign_up.enabled
+        return render_error_response(error: :sign_up_disabled) unless sign_up_allowed?
 
         Devise.api.config.before_sign_up.call(sign_up_params, request, resource_class)
 
@@ -60,6 +60,12 @@ module Devise
       end
 
       private
+
+      # Like Devise's registrations, sign up requires the model's :registerable module (an Admin model without it
+      # must not be self-registrable through the token endpoints)
+      def sign_up_allowed?
+        Devise.api.config.sign_up.enabled && resource_class.supported_devise_modules.registerable?
+      end
 
       def scoped_refresh_token = scoped_devise_api_token(current_devise_api_refresh_token, resource_class)
 

@@ -35,7 +35,7 @@ Settings are read **at use time**, never cached at boot — changing them (e.g. 
 
 | Setting | Default | Consumed by |
 |---|---|---|
-| `enabled` | `true` | `sign_up` action gate (→ `sign_up_disabled` error) |
+| `enabled` | `true` | `sign_up` action gate (→ `sign_up_disabled` error). Sign up additionally requires the model's `:registerable` module |
 | `extra_fields` | `[]` | permitted sign-up params **and** extra keys in the `resource_owner` response object (both directions!). To permit without echoing, use `devise_parameter_sanitizer.permit(:sign_up, keys: [...])` — `Devise::Api::TokenParams` honors it |
 
 ## `resource_owner_serializer`
