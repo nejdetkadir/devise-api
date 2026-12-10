@@ -1,0 +1,35 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problem? Please report it privately instead: https://github.com/nejdetkadir/devise-api/security/advisories/new
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include the request you sent and the full response (status + JSON body).
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: A failing request spec, a curl sequence, or a minimal app is ideal.
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Configuration
+      description: Your `config.api.configure` block, the model's `devise` line, and the `devise_for` route.
+      render: ruby
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: devise-api 1.0.0, Rails 8.1.1, Devise 5.0.4, Ruby 3.4.7
+    validations:
+      required: true

@@ -109,4 +109,5 @@ Ordered so each step is a reviewable PR on green CI. ⚠️ = breaking (must app
 - M4-15 Personal access tokens (scopes deferred: hosts can branch on `token.personal?`; revisit after 1.0 feedback) — #73
 - M4-16 JSON password reset & confirmation endpoints — #74
 - SEC-13 (found during M5 docs work) Sign up requires `:registerable` — #75
-- M5-17 Docs overhaul: Diátaxis structure, tutorial, 10 how-to guides, AGENTS.md, llms.txt / llms-full.txt + doc guard specs, drift fixes — this PR
+- M5-17 Docs overhaul: Diátaxis structure, tutorial, 10 how-to guides, AGENTS.md, llms.txt / llms-full.txt + doc guard specs, drift fixes — #76
+- M5-18 Community health files (CONTRIBUTING, SECURITY, templates) — this PR. Pending for the release discussion: GitHub Release for v0.3.1, issue replies (#18, #39, #52, #53), branch-protection check names
