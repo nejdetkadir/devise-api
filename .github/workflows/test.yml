@@ -33,7 +33,7 @@ jobs:
         bundler-cache: true
 
     - name: Show resolved versions
-      run: bundle exec ruby -e 'puts "rails #{Gem.loaded_specs["rails"].version}, devise #{Gem.loaded_specs["devise"].version}"'
+      run: bundle list | grep -E '^  \* (rails|devise|dry-[a-z]+) '
 
     - name: Run the tests
       run: bundle exec rake rspec

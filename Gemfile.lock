@@ -186,6 +186,8 @@ GEM
     nio4r (2.7.5)
     nokogiri (1.19.7-arm64-darwin)
       racc (~> 1.4)
+    nokogiri (1.19.7-x86_64-linux-gnu)
+      racc (~> 1.4)
     orm_adapter (0.5.0)
     ostruct (0.6.3)
     parallel (2.3.0)
@@ -196,6 +198,7 @@ GEM
       prettyprint
     prettyprint (0.2.1)
     prism (2.2.0-arm64-darwin)
+    prism (2.2.0-x86_64-linux-gnu)
     pry (0.16.1)
       coderay (~> 1.1)
       method_source (~> 1.0)
@@ -312,6 +315,7 @@ GEM
       activesupport (>= 6.1)
       sprockets (>= 3.0.0)
     sqlite3 (2.10.2-arm64-darwin)
+    sqlite3 (2.10.2-x86_64-linux-gnu)
     thor (1.5.0)
     timeout (0.6.1)
     tsort (0.2.0)
@@ -336,6 +340,7 @@ PLATFORMS
   arm64-darwin-23
   arm64-darwin-25
   arm64-darwin-27
+  x86_64-linux
 
 DEPENDENCIES
   awesome_print
