@@ -612,7 +612,7 @@ The gem is available as open source under the terms of the [MIT License](LICENSE
 
 # Getting started
 
-Build a JSON API where clients sign up, sign in, call a protected endpoint, refresh their tokens and sign out. About 15 minutes. You need Ruby >= 3.1 and Rails >= 7.0.
+Build a JSON API where clients sign up, sign in, call a protected endpoint, refresh their tokens and sign out. About 15 minutes. You need Ruby >= 3.1 and Rails >= 7.0. (Every step below was run verbatim against a fresh Rails 8.1 `--api` app.)
 
 ## 1. Create the app and install the gems
 
@@ -716,6 +716,8 @@ resources :notes, only: %i[index create]
 `authenticate_devise_api_token!` answers `401` with a JSON error (`invalid_token`, `expired_token`, `revoked_token` or `inactive_resource_owner`) unless the request carries a valid token. Prefer Devise's own `authenticate_user!` / `current_user`? Turn on `api.warden_strategy` — see [Devise helpers and authorization](../how-to/devise-helpers-and-authorization.md).
 
 ## 6. Test it
+
+With [rspec-rails](https://github.com/rspec/rspec-rails) (`bundle add rspec-rails --group development,test && bin/rails generate rspec:install`); for Minitest, `include Devise::Api::TestHelpers` in `ActionDispatch::IntegrationTest` instead.
 
 ```ruby
 # spec/rails_helper.rb
