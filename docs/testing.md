@@ -45,7 +45,8 @@ enforced. `lib/devise/api/version.rb` is filtered because the gemspec loads it b
 - `spec/spec_helper.rb` sets `RAILS_ENV=test`, starts SimpleCov, requires the gem, then boots the **dummy Rails app** at `spec/dummy` (`require 'dummy/config/environment'`) — a real Rails app (it boots on every supported Rails version) with sqlite3 whose `User` model enables `database_authenticatable, registerable, recoverable, rememberable, validatable, confirmable, lockable, trackable, :api` (schema: `spec/dummy/db/schema.rb`). A second bare model, `AdminUser` (`database_authenticatable, registerable, validatable, :api` only), exists to exercise the "optional Devise module not enabled" branches (non-trackable sign-in, error/token responses without `lockable`/`confirmable` info); it has its own `devise_for :admin_users` routes.
 - `DatabaseCleaner` wraps every example; spec types are inferred from file location; monkey-patching is disabled (`RSpec.describe` only).
 - `spec/supports/` is auto-required: FactoryBot setup, ActiveRecord config, and two request-spec helpers:
-  - `authentication_headers_for(owner, token = nil, token_type = :access_token)` → `{ Authorization: "Bearer …" }` (creates a token via FactoryBot when none given; pass `:refresh_token` to authenticate refresh calls)
+  - `devise_api_auth_headers(owner, token:, token_type:)` — the public `Devise::Api::TestHelpers` (lib/devise/api/test_helpers.rb) shipped for host apps; the suite uses it so it stays exercised
+  - `authentication_headers_for(owner, token = nil, token_type = :access_token)` → suite shorthand over it (creates a token via FactoryBot when none given; pass `:refresh_token` to authenticate refresh calls)
   - `parsed_body` → `JSON.parse(response.body, object_class: OpenStruct)` (assert with `parsed_body.error`, etc.)
 
 ## Factories (`spec/factories/`)
@@ -66,6 +67,7 @@ Note the traits work by **backdating `created_at`** because all expiry math deri
 | Non-default config (disabled sign_up/refresh, extra_fields, `:header`/`:params`-only location, revoke failure) | `spec/requests/configuration_overrides_spec.rb` | ✅ |
 | Refresh-token rotation + family-revocation reuse detection (`rotation_enabled`) | `spec/requests/refresh_token_rotation_spec.rb` | ✅ |
 | Enumeration hardening (`paranoid`, `error_response.verbose_account_state`) | `spec/requests/paranoid_mode_spec.rb` | ✅ |
+| `create_devise_api_token!` (model API) and `Devise::Api::TestHelpers` | `spec/devise/api/models_api_spec.rb`, `spec/devise/api/test_helpers_spec.rb` | ✅ |
 | Devise parameter sanitizer (`permit(:sign_up, ...)` via dummy `ApplicationController`, nested params) | `spec/requests/parameter_sanitizer_spec.rb` | ✅ |
 | Token issuance gate (`authorize_token_issuance`: custom codes, i18n fallback, sign in/refresh/sign up) | `spec/requests/token_issuance_hook_spec.rb` | ✅ |
 | Inactive owners (`require_active_resource_owner`) + scope isolation (token endpoints, scoped helper via dummy `UserOnlyController`) | `spec/requests/token_owner_state_and_scope_spec.rb` | ✅ |

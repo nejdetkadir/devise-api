@@ -227,6 +227,29 @@ class Api::V1::OrdersController < ApplicationController
 end
 ```
 
+### Issue tokens yourself
+
+Seeds, an OmniAuth callback, an admin "log in as" — anything server-side can mint a pair:
+
+```ruby
+token = user.create_devise_api_token!
+token.plaintext_access_token  # raw values are only available right now (they are stored hashed)
+token.plaintext_refresh_token
+```
+
+### Testing your API
+
+```ruby
+# spec/rails_helper.rb
+require 'devise/api/test_helpers'
+RSpec.configure { |config| config.include Devise::Api::TestHelpers, type: :request }
+
+# spec/requests/orders_spec.rb
+get '/api/v1/orders', headers: devise_api_auth_headers(user)
+```
+
+`devise_api_auth_headers(user)` issues a token and returns the `Authorization` header (honoring your configured header name and scheme). Pass `token:` to reuse one from `create_devise_api_token!`, and `token_type: :refresh_token` for refresh requests. For Minitest, `include Devise::Api::TestHelpers` in `ActionDispatch::IntegrationTest`.
+
 ## Response payloads
 
 **Success** (`sign_in` 200, `sign_up` 201, `refresh` 200):
