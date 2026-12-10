@@ -13,6 +13,7 @@ SimpleCov.start do
   add_filter 'lib/devise/api/version.rb' # loaded by the gemspec before SimpleCov starts
   track_files '{app,lib}/**/*.rb'
   add_group 'Controllers', 'app/controllers'
+  add_group 'Models', 'app/models'
   add_group 'Services', 'app/services'
   add_group 'Lib', 'lib'
   minimum_coverage line: 95 if ENV['CI'] || ENV['ENFORCE_COVERAGE']

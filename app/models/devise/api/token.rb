@@ -1,9 +1,10 @@
 # frozen_string_literal: true
 
-require 'active_record'
-
 module Devise
   module Api
+    # Lives in app/models (autoloaded by the engine) rather than lib/: defining an ActiveRecord model while the
+    # gem is required would load ActiveRecord::Base during Bundler.require, before the host app's initializers,
+    # silently dropping their config.active_record settings and freezing base_token_model too early.
     class Token < ::ActiveRecord::Base
       self.table_name = 'devise_api_tokens'
 

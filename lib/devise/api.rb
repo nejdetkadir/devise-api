@@ -46,6 +46,5 @@ ActiveSupport.on_load(:action_controller) do
   include Devise::Api::Controllers::Helpers
 end
 
-require_relative 'api/token'
 require_relative 'api/rails/engine'
 require_relative 'api/rails/routes'

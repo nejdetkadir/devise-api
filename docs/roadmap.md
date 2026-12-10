@@ -93,4 +93,5 @@ Ordered so each step is a reviewable PR on green CI. ⚠️ = breaking (must app
 
 ## Done
 
-_(nothing yet)_
+- M1-1 CI matrix + support floor — #60
+- M1-2 Fix early ActiveRecord load (B1) — this PR
