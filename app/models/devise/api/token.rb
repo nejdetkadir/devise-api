@@ -10,6 +10,7 @@ module Devise
 
       include TokenSecrets
       include TokenPruning
+      include PersonalTokens
 
       # Redact raw token secrets from #inspect / pretty_print output (see also the
       # devise.api.filter_parameters engine initializer for request-log filtering)
@@ -34,11 +35,17 @@ module Devise
       validates :refresh_token,
                 presence: true,
                 uniqueness: true,
-                if: -> { Devise.api.config.refresh_token.enabled }
+                if: -> { Devise.api.config.refresh_token.enabled && !personal? }
       validates :expires_in,
                 presence: true,
                 numericality: { greater_than: 0 },
-                unless: -> { Devise.api.config.access_token.expires_in_infinite.call(resource_owner) }
+                unless: lambda {
+                  never_expiring_personal? || Devise.api.config.access_token.expires_in_infinite.call(resource_owner)
+                }
+
+      def never_expiring_personal?
+        personal? && expires_in.nil?
+      end
 
       def revoked?
         revoked_at.present?

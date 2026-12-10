@@ -258,6 +258,20 @@ token.plaintext_access_token  # raw values are only available right now (they ar
 token.plaintext_refresh_token
 ```
 
+### Personal access tokens
+
+Long-lived, named tokens for scripts, CLIs and integrations — no refresh token, optional expiry, individually revocable:
+
+```ruby
+token = current_user.create_devise_api_personal_token!(name: 'CI deploys', expires_in: 90.days) # nil = never expires
+token.plaintext_access_token # show it once — it is stored hashed
+
+current_user.access_tokens.personal  # list (name, created_at, last_used_at, expires_in)
+token.revoke!
+```
+
+They authenticate exactly like access tokens (same header, scope, revocation and active-owner checks); `current_devise_api_token.personal?` tells them apart if an endpoint should only accept session tokens. `last_used_at` is updated at most every 5 minutes. Pruning never removes non-expiring personal tokens.
+
 ### Testing your API
 
 ```ruby

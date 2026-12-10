@@ -38,6 +38,14 @@ RSpec.describe Devise::Api::Generators::InstallGenerator do
         expect(File.read(migration_paths.first)).to include('create_table :devise_api_tokens')
       end
 
+      it 'supports personal access tokens' do
+        migration = File.read(migration_paths.first)
+
+        expect(migration).to include("t.string :kind, null: false, default: 'session'")
+        expect(migration).to include('t.integer :expires_in, null: true')
+        expect(migration).to include('t.datetime :last_used_at, null: true')
+      end
+
       it 'snapshots the refresh token lifetime per row' do
         expect(File.read(migration_paths.first)).to include('t.integer :refresh_token_expires_in, null: true')
       end

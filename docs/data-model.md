@@ -11,10 +11,13 @@ From the generator template (`lib/devise/api/generators/templates/migration.rb.e
 | `resource_owner_type` / `resource_owner_id` | string / fk | no | composite | polymorphic owner |
 | `access_token` | string | no | yes, **unique** | SHA-256 hex digest of the access token (raw value when `hash_tokens` is off) |
 | `refresh_token` | string | yes | yes, **unique** | digest of the refresh token; `nil` when refresh disabled |
-| `expires_in` | integer | no | — | access-token TTL in seconds, snapshotted at creation |
+| `expires_in` | integer | yes | — | access-token TTL in seconds, snapshotted at creation; `NULL` only for personal tokens that never expire |
 | `refresh_token_expires_in` | integer | yes | — | refresh-token TTL in seconds, snapshotted at creation (`NULL` when refresh is disabled, or for rows created before 1.0 — those use the current config) |
 | `revoked_at` | datetime | yes | — | non-nil ⇒ revoked |
 | `previous_refresh_token` | string | yes | yes | the (digested) refresh token this row was minted from |
+| `kind` | string | no | — | `'session'` (sign in / sign up / refresh) or `'personal'` (personal access token) |
+| `name` | string | yes | — | label of a personal token (required for `kind: 'personal'`) |
+| `last_used_at` | datetime | yes | — | last authenticated use of a personal token (written at most every 5 minutes) |
 | `created_at` / `updated_at` | datetime | no | — | expiry math is based on `created_at` |
 
 Uniqueness is enforced in three layers: unique DB indexes on `access_token`/`refresh_token` (the backstop), ActiveRecord uniqueness validations, and generate-and-retry loops (`generate_uniq_access_token` / `generate_uniq_refresh_token`). If a concurrent insert still hits the index, `TokensService::Create` rescues `ActiveRecord::RecordNotUnique` and retries with a fresh token (up to 3 attempts). Installs created before the unique indexes shipped should add them via migration (see CHANGELOG).
@@ -28,6 +31,10 @@ Uniqueness is enforced in three layers: unique DB indexes on `access_token`/`ref
 - Chains keep working because `previous_refresh_token` is copied from the parent's (digested) `refresh_token` column.
 - Plain SHA-256 (no salt/HMAC) is enough because tokens are long random strings (60-char `friendly_token`), not guessable passwords; it is what makes indexed lookup possible.
 - Existing 0.x rows are digested in place by the `devise_api:upgrade` migration (see [UPGRADING.md](../UPGRADING.md)). `hash_tokens = false` keeps raw storage.
+
+## Personal access tokens
+
+`Devise::Api::PersonalTokens` (included in `Token`): `kind: 'personal'` rows created by `resource_owner.create_devise_api_personal_token!(name:, expires_in: nil)`. No refresh token (so `/refresh` rejects them as `invalid_refresh_token`), `expires_in` may be `NULL` (never expires — `expired?` already treats a missing TTL as non-expiring), `name` required, `last_used_at` maintained by `record_use!` from the helpers and the Warden strategy (throttled by `LAST_USED_RESOLUTION`, 5 minutes). Scopes: `Token.personal`, `Token.sessions`. Fine-grained permission scopes are not part of 1.0 (see roadmap).
 
 ## Entity relationships
 

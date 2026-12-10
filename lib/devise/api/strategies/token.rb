@@ -27,6 +27,7 @@ module Devise
 
           # Devise's trackable hook would otherwise count every API request as a sign in
           env['devise.skip_trackable'] = true
+          record_devise_api_token_use(token)
           success!(token.resource_owner)
         end
 

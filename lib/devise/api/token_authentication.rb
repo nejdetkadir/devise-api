@@ -26,6 +26,10 @@ module Devise
         resource_owner.active_for_authentication?
       end
 
+      def record_devise_api_token_use(token)
+        token.record_use!
+      end
+
       def devise_api_token_error(token, scope)
         return :invalid_token if scoped_devise_api_token(token, scope).nil?
         return :expired_token if token.expired?
