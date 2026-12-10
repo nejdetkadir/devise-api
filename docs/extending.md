@@ -67,6 +67,8 @@ class Api::V1::BaseController < ActionController::Base
 end
 ```
 
+With several `devise :api` models, scope it: `before_action -> { authenticate_devise_api_token!(:user) }` (a Devise scope or a model class).
+
 Helpers available in **every** controller (mixed in on load): `authenticate_devise_api_token!`, `current_devise_api_token`, `current_devise_api_user`, `current_devise_api_refresh_token`.
 
 ## What is NOT a supported extension point

@@ -202,9 +202,11 @@ The gem mixes three helpers into **every** controller:
 
 | Helper | Returns |
 |---|---|
-| `authenticate_devise_api_token!` | Renders a 401 error response unless a valid, active access token is presented |
+| `authenticate_devise_api_token!(scope = nil)` | Renders a 401 error response unless a valid, unexpired, unrevoked access token is presented **and its owner is active for authentication** (not locked/unconfirmed). Pass a Devise scope (`:user`) or model class to accept only that model's tokens |
 | `current_devise_api_token` | The active `Devise::Api::Token` (or `nil`) |
 | `current_devise_api_user` | The token's resource owner (or `nil`) — works for any scope, despite the name |
+
+With more than one `devise :api` model (e.g. `User` and `AdminUser`), scope the check — `before_action -> { authenticate_devise_api_token!(:admin_user) }` — otherwise any model's token is accepted. The gem's own `/<scope>/tokens/*` endpoints always enforce their scope.
 
 ```ruby
 # app/controllers/api/v1/orders_controller.rb
@@ -248,7 +250,7 @@ end
 }
 ```
 
-Common error types: `invalid_authentication` (401), `invalid_token` (401), `expired_token` (401), `revoked_token` (401), `expired_refresh_token` (401), `invalid_refresh_token` (400), `sign_up_disabled` (400), `resource_owner_create_error` (422). The complete catalog — every type, status, and trigger — lives in [docs/api-reference.md](docs/api-reference.md).
+Common error types: `invalid_authentication` (401), `invalid_token` (401), `inactive_resource_owner` (401), `expired_token` (401), `revoked_token` (401), `expired_refresh_token` (401), `invalid_refresh_token` (400), `sign_up_disabled` (400), `resource_owner_create_error` (422). The complete catalog — every type, status, and trigger — lives in [docs/api-reference.md](docs/api-reference.md).
 
 ## Configuration
 
@@ -277,6 +279,7 @@ Devise.setup do |config|
     # Error responses
     api.error_response.verbose_account_state = true # false hides lockable/confirmable details from errors
     api.paranoid = false # true makes unknown accounts indistinguishable from wrong passwords
+    api.require_active_resource_owner = true # only issue/accept tokens for owners Devise considers active
 
     # Token extraction
     api.authorization.key = 'Authorization'
@@ -323,8 +326,10 @@ The full threat-model review is in [docs/analysis/security-review.md](docs/analy
 | Module | Behavior |
 |---|---|
 | `trackable` | `sign_in`/`sign_up` update the tracked fields (sign-in count, IPs, timestamps) |
-| `lockable` | Failed sign-ins increment `failed_attempts`; lock state is reported in the error payload (unless paranoid/quiet); a successful sign-in resets the counter |
-| `confirmable` | Unconfirmed users can sign **up** (they get tokens plus a `confirmable` notice in the response) but cannot sign **in** until confirmed |
+| `lockable` | Failed sign-ins increment `failed_attempts`; lock state is reported in the error payload (unless paranoid/quiet); a successful sign-in resets the counter. Once locked, existing tokens stop working (`inactive_resource_owner`) and cannot be refreshed |
+| `confirmable` | Sign-up of a user who is not yet active (unconfirmed, outside `allow_unconfirmed_access_for`) returns `201` with the resource owner and a `confirmable` notice but **no tokens**; they sign in once confirmed. Within `allow_unconfirmed_access_for`, sign-up returns tokens as usual |
+
+Any other `active_for_authentication?` override on your model (e.g. a `suspended?` flag) is honored the same way. Set `api.require_active_resource_owner = false` to restore the pre-1.0 behavior.
 
 ## Customization
 

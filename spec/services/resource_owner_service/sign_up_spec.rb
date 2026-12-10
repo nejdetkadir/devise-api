@@ -44,6 +44,35 @@ RSpec.describe Devise::Api::ResourceOwnerService::SignUp do
       end
     end
 
+    context 'when the new resource owner is not active for authentication (unconfirmed)' do
+      let(:params) { attributes_for(:user).except(:confirmed_at) }
+
+      it 'returns a success with the resource owner instead of a token' do
+        expect(result).to be_success
+        expect(result.success).to be_a(User)
+        expect(result.success).to be_persisted
+      end
+
+      it 'does not create a token' do
+        result
+
+        expect(Devise::Api::Token.count).to eq(0)
+      end
+
+      context 'when require_active_resource_owner is disabled' do
+        around do |example|
+          Devise.api.config.require_active_resource_owner = false
+          example.run
+        ensure
+          Devise.api.config.require_active_resource_owner = true
+        end
+
+        it 'issues a token anyway (pre-1.0 behavior)' do
+          expect(result.success).to be_a(Devise::Api::Token)
+        end
+      end
+    end
+
     context 'when the token creation fails' do
       let(:params) { attributes_for(:user) }
 

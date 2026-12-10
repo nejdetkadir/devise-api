@@ -39,6 +39,11 @@ module Devise
 
       setting :paranoid, default: false, reader: true
 
+      # Only issue and accept tokens for resource owners Devise considers active (`active_for_authentication?`:
+      # not locked, confirmed or within `allow_unconfirmed_access_for`, plus any host override). Set to false to
+      # restore the pre-1.0 behavior where tokens kept working for locked/unconfirmed owners.
+      setting :require_active_resource_owner, default: true, reader: true
+
       setting :base_token_model, default: 'Devise::Api::Token', reader: true
       setting :base_controller, default: '::DeviseController', reader: true
 

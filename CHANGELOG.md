@@ -4,6 +4,10 @@
 
 Work toward 1.0.0 — see [docs/roadmap.md](docs/roadmap.md).
 
+### Security
+- **Breaking:** tokens of resource owners that are not `active_for_authentication?` (locked, unconfirmed outside `allow_unconfirmed_access_for`, or any host override) are now rejected with the new `inactive_resource_owner` error (401) and can no longer be refreshed. Sign-up of a not-yet-active owner returns `201` with the resource owner and `confirmable` notice but no tokens. Opt out with `api.require_active_resource_owner = false`
+- **Breaking:** the `/<scope>/tokens/*` endpoints only accept tokens of their own Devise scope (an `AdminUser` token is rejected on `/users/tokens/info` and `/users/tokens/refresh`, and ignored by `/users/tokens/revoke`). `authenticate_devise_api_token!` accepts an optional scope (`:user` or a model class) to do the same on your endpoints
+
 ### Changed
 - **Breaking:** minimum supported versions are now Ruby 3.1, Rails 7.0 and Devise 4.8 (previously declared Ruby 2.7 / Rails 6.0 / Devise 4.7.2, which were never tested; Devise 4.7.x raised `NoMethodError` on lockable sign-in because `reset_failed_attempts!` only exists since Devise 4.8.0)
 - The gem now depends on `railties`, `actionpack` and `activerecord` instead of the whole `rails` gem

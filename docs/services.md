@@ -43,8 +43,8 @@ graph LR
 
 ### `SignUp`
 - **Inputs:** `params`, `resource_class`
-- **Logic:** inside a DB transaction: `resource_class.new(params).save` → `TokensService::Create`.
-- **Success:** the new token. **Failures:** `:resource_owner_create_error` (record attached) or propagated. The transaction works because do-notation's `yield` raises `Dry::Monads::Do::Halt` on a `Failure` — the exception unwinds through the `transaction` block (rolling back the already-saved user if token creation fails) before the `Do` wrapper converts it back into the `Failure` return value.
+- **Logic:** inside a DB transaction: `resource_class.new(params).save` → `TokensService::Create`, unless the new owner is not `active_for_authentication?` (and `require_active_resource_owner` is on).
+- **Success:** the new token — or, for a not-yet-active owner (e.g. unconfirmed), the **resource owner itself** with no token (the controller renders it without token fields). **Failures:** `:resource_owner_create_error` (record attached) or propagated. The transaction works because do-notation's `yield` raises `Dry::Monads::Do::Halt` on a `Failure` — the exception unwinds through the `transaction` block (rolling back the already-saved user if token creation fails) before the `Do` wrapper converts it back into the `Failure` return value.
 
 ### `TokensService`
 

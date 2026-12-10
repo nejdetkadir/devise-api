@@ -4,10 +4,45 @@ require 'spec_helper'
 
 RSpec.describe Devise::Api::TokensController, type: :request do
   describe 'POST /users/tokens/sign_up' do
-    context 'when the user is valid' do
-      let(:params) { attributes_for(:user) }
+    context 'when the user is valid but must confirm before signing in (confirmable, no unconfirmed access)' do
+      let(:params) { attributes_for(:user).except(:confirmed_at) }
 
       before do
+        allow(Devise.api.config.after_successful_sign_up).to receive(:call).and_call_original
+
+        post sign_up_user_tokens_path, params: params, as: :json
+      end
+
+      it 'returns http created' do
+        expect(response).to have_http_status(:created)
+      end
+
+      it 'returns the resource owner and the confirmation notice but no tokens' do
+        expect(parsed_body.token).to be_nil
+        expect(parsed_body.refresh_token).to be_nil
+        expect(parsed_body.resource_owner.email).to eq(params[:email])
+        expect(parsed_body.confirmable.confirmed).to eq false
+        expect(parsed_body.confirmable.message)
+          .to eq(I18n.t('devise.api.error_response.registerable.signed_up_but_unconfirmed'))
+      end
+
+      it 'creates the user but no token, and does not track a sign in' do
+        expect(User.count).to eq(1)
+        expect(Devise::Api::Token.count).to eq(0)
+        expect(User.last.sign_in_count).to eq(0)
+      end
+
+      it 'calls the after_successful_sign_up callback without a token' do
+        expect(Devise.api.config.after_successful_sign_up)
+          .to have_received(:call).with(User.last, nil, kind_of(ActionDispatch::Request)).once
+      end
+    end
+
+    context 'when the user is valid and unconfirmed access is allowed' do
+      let(:params) { attributes_for(:user).except(:confirmed_at) }
+
+      before do
+        allow(User).to receive(:allow_unconfirmed_access_for).and_return(2.days)
         allow(Devise.api.config.after_successful_sign_up).to receive(:call).and_call_original
         allow(Devise.api.config.before_sign_up).to receive(:call).and_call_original
 
@@ -136,7 +171,7 @@ RSpec.describe Devise::Api::TokensController, type: :request do
     end
 
     context 'when the user is not confirmed' do
-      let(:user) { create(:user, password: 'pass123456') }
+      let(:user) { create(:user, :unconfirmed, password: 'pass123456') }
       let(:params) { { email: user.email, password: 'pass123456' } }
 
       before do
