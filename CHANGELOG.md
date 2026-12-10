@@ -5,6 +5,7 @@
 Work toward 1.0.0 — see [docs/roadmap.md](docs/roadmap.md).
 
 ### Added
+- Opt-in Warden strategy (`api.warden_strategy = true`): Devise's `authenticate_user!`, `current_user` and `user_signed_in?` accept access tokens (no session writes, no trackable sign-in per request, same scope/expiry/revocation/active checks)
 - `Devise::Api::Token.prune!` and `rake devise_api:tokens:prune` delete token rows whose access and refresh tokens have both expired (previously nothing ever removed them)
 - `api.resource_owner_serializer` — shape the `resource_owner` object (and the `info` body) with a proc instead of prepending a response decorator
 - `user.create_devise_api_token!` — issue a token pair from server-side code (seeds, OmniAuth callbacks, tests); returns the token with its raw values

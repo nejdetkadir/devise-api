@@ -83,6 +83,12 @@ Settings are read **at use time**, never cached at boot — changing them (e.g. 
 | `location` | `:header` | `:header`, `:params`, or `:both` (params win); anything else raises `ArgumentError`. Params-based tokens end up in access logs and `Referer` headers — keep `:header` unless a client cannot send headers |
 | `params_key` | `'access_token'` | param name read by `extract_devise_api_token_from_params` |
 
+## `warden_strategy`
+
+| Setting | Default | Consumed by |
+|---|---|---|
+| `warden_strategy` | `false` | `Devise::Api::Strategies::Token#valid?` — when `true`, the `:devise_api_token` Warden strategy (registered for every `:api` scope) authenticates requests carrying an access token, so `authenticate_<scope>!`, `current_<scope>` and `<scope>_signed_in?` work with tokens. `store?` is false (no session) and `devise.skip_trackable` is set. |
+
 ## Base classes (string names, `constantize`d at use sites)
 
 | Setting | Default | Notes |

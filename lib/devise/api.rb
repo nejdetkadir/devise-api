@@ -5,7 +5,9 @@ require 'active_support/concern'
 require_relative 'api/configuration'
 require_relative 'api/types'
 require_relative 'api/version'
+require_relative 'api/token_authentication'
 require_relative 'api/controllers/helpers'
+require_relative 'api/strategies/token'
 require_relative 'api/responses/account_state_details'
 require_relative 'api/responses/error_response'
 require_relative 'api/responses/token_response'
@@ -49,8 +51,11 @@ module Devise
 
   module Api; end
 
+  # The :devise_api_token Warden strategy is registered for every :api scope but stays inert unless
+  # api.warden_strategy is enabled (see Devise::Api::Strategies::Token)
   add_module :api,
-             strategy: false,
+             strategy: :devise_api_token,
+             no_input: true,
              controller: :tokens,
              route: { api: %i[revoke refresh sign_up sign_in info] }
 end
