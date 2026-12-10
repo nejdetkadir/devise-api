@@ -33,6 +33,17 @@ module Devise
           devise_modules.inquiry
         end
       end
+
+      # Issues an access/refresh token pair outside the HTTP endpoints — seeds, tests, an OmniAuth callback.
+      # Returns the token with #plaintext_access_token / #plaintext_refresh_token set (the only time the raw values
+      # are available). Raises ActiveRecord::RecordInvalid if the token cannot be saved. Trusted server-side code:
+      # api.authorize_token_issuance and the active-owner check are not consulted.
+      def create_devise_api_token!
+        result = Devise::Api::TokensService::Create.new(resource_owner: self).call
+        return result.success if result.success?
+
+        raise ActiveRecord::RecordInvalid, result.failure[:record]
+      end
     end
   end
 

@@ -58,7 +58,7 @@ end
 
 Every lookup, association, and generator in the gem resolves through `Devise.api.config.base_token_model.constantize`, so the subclass is used everywhere consistently.
 
-Creating tokens yourself (seeds, tests, an OmniAuth callback): prefer `Devise::Api::TokensService::Create.new(resource_owner: user).call`, which returns the token with `#plaintext_access_token` / `#plaintext_refresh_token` set. If you build rows directly, assign `plaintext_access_token:` / `plaintext_refresh_token:` — the columns store digests.
+Creating tokens yourself (seeds, tests, an OmniAuth callback): call `user.create_devise_api_token!` (defined by the `:api` module; raises `ActiveRecord::RecordInvalid` on failure, skips the issuance gate and active check as trusted server-side code), which returns the token with `#plaintext_access_token` / `#plaintext_refresh_token` set. Host-app tests can use `Devise::Api::TestHelpers#devise_api_auth_headers` (`require 'devise/api/test_helpers'`). If you build rows directly, assign `plaintext_access_token:` / `plaintext_refresh_token:` — the columns store digests.
 
 ## 5. Custom base controller
 
