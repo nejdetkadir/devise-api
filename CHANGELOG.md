@@ -16,6 +16,7 @@ Work toward 1.0.0 — see [docs/roadmap.md](docs/roadmap.md).
 - `api.authorize_token_issuance` — a hook that can veto token issuance on sign in (after the password check), refresh and sign up, e.g. for a second factor. Return `true`, `false` (→ `token_issuance_denied`, 401) or your own error Symbol (401, translated via `devise.api.error_response.<symbol>` when defined). `SignIn`/`SignUp`/`Refresh` services accept an optional `request:`; `ErrorResponse.new` accepts `status:`
 
 ### Documentation
+- `CONTRIBUTING.md`, `SECURITY.md` (private vulnerability reporting), issue and pull request templates
 - Documentation restructured into a tutorial, how-to guides (Pundit/`current_user`, SPA & mobile clients, several Devise models, 2FA, OmniAuth, GraphQL, Action Cable, rate limiting, migrating from devise_token_auth and devise-jwt), reference and explanation pages
 - `AGENTS.md` for coding agents (`CLAUDE.md` imports it), `llms.txt` and a generated `llms-full.txt`, with CI checks for stale generated docs and broken links
 

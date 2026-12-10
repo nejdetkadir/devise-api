@@ -6,7 +6,8 @@ require_relative '../../script/llms_full'
 RSpec.describe 'Documentation' do
   let(:root) { LlmsFull::ROOT }
   let(:markdown_files) do
-    Dir.glob('{README,AGENTS,CLAUDE,UPGRADING,CHANGELOG}.md', base: root) + Dir.glob('docs/**/*.md', base: root)
+    Dir.glob('{README,AGENTS,CLAUDE,UPGRADING,CHANGELOG,CONTRIBUTING,SECURITY}.md',
+             base: root) + Dir.glob('docs/**/*.md', base: root)
   end
 
   it 'keeps llms-full.txt in sync with README and docs (regenerate: ruby script/llms_full.rb > llms-full.txt)' do

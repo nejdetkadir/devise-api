@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation and how-to guides
+    url: https://github.com/nejdetkadir/devise-api/blob/main/docs/README.md
+    about: Tutorial, recipes (Pundit, SPA/mobile, 2FA, OmniAuth, GraphQL, …) and the full API reference
+  - name: Report a security vulnerability
+    url: https://github.com/nejdetkadir/devise-api/security/advisories/new
+    about: Please report security issues privately

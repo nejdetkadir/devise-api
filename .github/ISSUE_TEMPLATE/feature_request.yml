@@ -1,0 +1,22 @@
+name: Feature request
+description: Suggest an idea or an improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Describe the use case first; what do you do today (workarounds, patches)?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like devise-api to do?
+  - type: checkboxes
+    id: docs
+    attributes:
+      label: Checked the docs
+      options:
+        - label: I looked through the how-to guides (docs/README.md) and the roadmap (docs/roadmap.md)
+          required: true
