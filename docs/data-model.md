@@ -1,6 +1,6 @@
 # Data Model
 
-One table, one model: `Devise::Api::Token` (`lib/devise/api/token.rb`) backed by `devise_api_tokens`. The resource owner (User, Customer, …) is polymorphic, so multiple Devise models share the table.
+One table, one model: `Devise::Api::Token` (`app/models/devise/api/token.rb`, autoloaded by the engine) backed by `devise_api_tokens`. The resource owner (User, Customer, …) is polymorphic, so multiple Devise models share the table.
 
 ## Schema
 

@@ -72,7 +72,7 @@ What happens when a host app uses the gem — the "magic" is concentrated in `li
 3. `Devise::Models::Api` is defined: an `ActiveSupport::Concern` that adds `has_many :access_tokens` (polymorphic `resource_owner`, `dependent: :destroy`) and the class method `supported_devise_modules` (a `devise_modules.inquiry` used throughout to feature-detect `trackable?` / `lockable?` / `confirmable?`).
 4. `Devise.add_module :api, strategy: false, controller: :tokens, route: { api: %i[revoke refresh sign_up sign_in info] }` registers the module with Devise. `strategy: false` means **no Warden strategy is registered** — authentication of API requests is done exclusively by the controller helpers, not by Warden middleware.
 5. `ActiveSupport.on_load(:action_controller)` includes `Devise::Api::Controllers::Helpers` into **every** controller, so `authenticate_devise_api_token!`, `current_devise_api_token`, and `current_devise_api_user` are available anywhere.
-6. `Devise::Api::Rails::Engine` (an isolated engine) makes `app/controllers` and `app/services` autoloadable.
+6. `Devise::Api::Rails::Engine` (an isolated engine) makes `app/controllers`, `app/models` and `app/services` autoloadable. Nothing in `lib/` references an Active Record model at require time: the gem is required during `Bundler.require`, before the host app's initializers, and loading `ActiveRecord::Base` that early would make Rails drop the `config.active_record.*` settings those initializers set (and would capture `base_token_model` before the host configures it). `spec/devise/api/boot_spec.rb` guards this.
 7. `lib/devise/api/rails/routes.rb` reopens `ActionDispatch::Routing::Mapper` to define `#devise_api`, which Devise's `devise_for` dispatches to (because of the `route:` key in step 4). It draws, under `/<scope>/tokens` (path segment and controller both overridable):
    - `POST sign_up`, `POST sign_in`, `POST refresh`, `POST revoke`, `GET info`
 
@@ -124,11 +124,11 @@ Key details:
 ```
 app/                                  # autoloaded via the engine
   controllers/devise/api/tokens_controller.rb
+  models/devise/api/token.rb          # ActiveRecord model — autoloaded, never required from lib/ (see below)
   services/devise/api/                # BaseService + 2 service namespaces
 lib/devise/api.rb                     # entry point: module registration, global config
 lib/devise/api/
   configuration.rb                    # Dry::Configurable settings tree
-  token.rb                            # ActiveRecord model (required at load, NOT autoloaded)
   controllers/helpers.rb              # mixed into ActionController
   responses/{token,error}_response.rb # plain Ruby response builders
   rails/{engine,routes}.rb
