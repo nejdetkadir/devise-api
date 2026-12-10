@@ -70,6 +70,16 @@ RSpec.describe 'Opt-in Warden strategy (api.warden_strategy)', type: :request do
       expect(response).to have_http_status(:unauthorized)
     end
 
+    context 'with tokens accepted in params' do
+      include_context 'with tokens accepted in params'
+
+      it 'reads the token from the params too' do
+        get devise_helpers_path(access_token: token.plaintext_access_token), as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+    end
+
     it 'falls back to the normal Devise failure when no token is sent' do
       get devise_helpers_path, as: :json
 
