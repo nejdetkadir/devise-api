@@ -92,7 +92,7 @@ Source of truth: `ErrorResponse::ERROR_TYPES` + `#status`. Every symbol must hav
 | `invalid_login` | 400 | `Authenticate` — no resource found and the model authenticates by non-email keys (and `paranoid` is off) |
 | `invalid_refresh_token` | 400 | `refresh` action — no/unknown refresh token, or a refresh token of another Devise scope |
 | `refresh_token_disabled` | 400 | `refresh` action when `refresh_token.enabled` is false |
-| `sign_up_disabled` | 400 | `sign_up` action when `sign_up.enabled` is false |
+| `sign_up_disabled` | 400 | `sign_up` action when `sign_up.enabled` is false, or the scope's model does not include Devise's `:registerable` module |
 | `invalid_resource_owner` | 400 | `TokensService::Create` — owner doesn't respond to `access_tokens` (model lacks `:api`) |
 | `resource_owner_create_error` | 422 | `SignUp` — model validation failure (description = validation messages) |
 | `password_reset_error` | 422 | `PasswordsController` — unknown account (not paranoid) or invalid reset token/password (description = validation messages) |

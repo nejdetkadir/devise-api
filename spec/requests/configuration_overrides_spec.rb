@@ -35,6 +35,19 @@ RSpec.describe Devise::Api::TokensController, type: :request do
       end
     end
 
+    context 'when the model does not include :registerable' do
+      before do
+        allow(AdminUser).to receive(:devise_modules).and_return(AdminUser.devise_modules - [:registerable])
+        post sign_up_admin_user_tokens_path, params: attributes_for(:admin_user), as: :json
+      end
+
+      it 'refuses to create an account (no self-registration for non-registerable models)' do
+        expect(response).to have_http_status(:bad_request)
+        expect(parsed_body.error).to eq 'sign_up_disabled'
+        expect(AdminUser.count).to eq 0
+      end
+    end
+
     context 'when extra fields are configured' do
       let(:params) { attributes_for(:user).merge(name: 'John Doe') }
 

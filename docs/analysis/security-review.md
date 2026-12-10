@@ -25,6 +25,9 @@ Fields listed there are both *writable at sign-up* and *echoed in every token/in
 
 ## Resolved
 
+### SEC-13 · High · Self-registration on models without `:registerable` — *resolved*
+Found while writing the multi-model guide (request probe): `POST /<scope>/tokens/sign_up` created accounts for any `devise :api` model, even one without Devise's `:registerable` module — e.g. an `Admin` model meant to have no sign up returned `201` and created an admin. Sign up now also requires `:registerable` (otherwise `sign_up_disabled`), matching Devise's registrations. Covered by `spec/requests/configuration_overrides_spec.rb`.
+
 ### SEC-3 · Medium · Tokens accepted in URL params by default — *resolved in 1.0*
 `authorization.location` defaulted to `:both`, so `GET /users/tokens/info?access_token=…` worked and query-string tokens landed in server/proxy/CDN logs, browser history and `Referer` headers. The default is now `:header`; `:params`/`:both` remain available as an explicit opt-in. Covered by `spec/requests/authentication_spec.rb` (param ignored by default).
 
