@@ -33,7 +33,7 @@ User docs follow Diátaxis under `docs/` (`tutorials/`, `how-to/`, reference pag
 
 ## Versioning & release
 
-- Version constant: `lib/devise/api/version.rb`. SemVer; 1.0 is planned in [roadmap.md](roadmap.md).
+- Version constant: `lib/devise/api/version.rb`. SemVer.
 - `CHANGELOG.md` is maintained per release (Keep a Changelog style) — every user-visible change adds an entry under *Unreleased*.
 - Release flow (maintainer): bump `version.rb` → update CHANGELOG → `bundle exec rake release` (tags, pushes, publishes to rubygems.org). The package is an explicit allowlist in the gemspec: `app/`, `config/`, `lib/`, `README.md`, `CHANGELOG.md`, `UPGRADING.md`, `LICENSE`. Contributor/agent material (`docs/`, `CLAUDE.md`, `.claude/`, CI config, lockfiles, `spec/`) never ships — check with `gem build devise-api.gemspec && tar -xOf devise-api-*.gem data.tar.gz | tar -tz`.
 
