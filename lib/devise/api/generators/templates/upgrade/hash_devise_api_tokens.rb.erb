@@ -14,12 +14,15 @@ class HashDeviseApiTokens < ActiveRecord::Migration<%= migration_version %>
 
   def up
     Token.reset_column_information
-    Token.find_each do |token|
-      token.update_columns(
-        access_token: digest(token.access_token),
-        refresh_token: digest(token.refresh_token),
-        previous_refresh_token: digest(token.previous_refresh_token)
-      )
+    # MySQL does not wrap migrations in a transaction; a partial run would digest the same rows twice on retry
+    Token.transaction do
+      Token.find_each do |token|
+        token.update_columns(
+          access_token: digest(token.access_token),
+          refresh_token: digest(token.refresh_token),
+          previous_refresh_token: digest(token.previous_refresh_token)
+        )
+      end
     end
   end
 

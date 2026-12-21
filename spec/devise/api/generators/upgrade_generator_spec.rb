@@ -77,6 +77,22 @@ RSpec.describe Devise::Api::Generators::UpgradeGenerator do
       expect(child.reload.previous_refresh).to eq(root.reload)
     end
 
+    it 'changes no row when it is interrupted, so it can be run again safely' do
+      stored = -> { Devise::Api::Token.order(:id).pluck(:access_token, :refresh_token, :previous_refresh_token) }
+      before_interruption = stored.call
+      digests = 0
+      allow(OpenSSL::Digest::SHA256).to receive(:hexdigest).and_wrap_original do |original, value|
+        raise 'interrupted' if (digests += 1) > 3 # the first row is already updated
+
+        original.call(value)
+      end
+
+      expect do
+        ActiveRecord::Migration.suppress_messages { HashDeviseApiTokens.new.migrate(:up) }
+      end.to raise_error('interrupted')
+      expect(stored.call).to eq(before_interruption)
+    end
+
     it 'is irreversible' do
       expect do
         ActiveRecord::Migration.suppress_messages { HashDeviseApiTokens.new.migrate(:down) }
