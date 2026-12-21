@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-Work toward 1.0.0 — see [docs/roadmap.md](docs/roadmap.md).
+## [1.0.0] - 2026-12-21
+
+Upgrading from 0.x? Follow [UPGRADING.md](UPGRADING.md): this release has breaking changes and needs migrations.
 
 ### Added
 - Opt-in JSON endpoints for `:recoverable` and `:confirmable` models (`api.password_reset.enabled`, `api.confirmation.enabled`): `POST/PUT /<scope>/tokens/password_reset` and `POST/PUT /<scope>/tokens/confirmation`. A successful reset revokes the owner's session tokens and returns a new pair when Devise's `sign_in_after_reset_password` is on (addresses #35, #37)

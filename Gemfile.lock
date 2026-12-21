@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    devise-api (0.3.1)
+    devise-api (1.0.0)
       actionpack (>= 7.0)
       activerecord (>= 7.0)
       devise (>= 4.8.0)

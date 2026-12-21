@@ -9,7 +9,7 @@ Status: **agreed plan**, 2026-12-11. Built from an end-to-end analysis (code rev
 | D1 | Support **Rails >= 7.0, Ruby >= 3.1, Devise >= 4.8** and test every supported Rails line in CI | 0 of 115 public lockfiles use Rails 6.x or Ruby 2.7 (Rails 7.0: 41, 7.1: 54, 7.2: 6, 8.0: 11, 8.1: 3). Docker matrix: Rails 7.0–8.1 × Ruby 3.1–4.0 pass. Devise 4.7.x is broken (see B4). |
 | D2 | Security bugs B2/B3 are fixed **default-on** and announced as security fixes | They are bugs, not features; dependents never change config (nobody touched `base_controller`, `base_token_model`, `authorization.location` in 126 repos), so opt-in would leave almost everyone exposed. |
 | D3 | `authenticate_user!` / `current_user` support via an **opt-in Warden strategy** (`store: false`), default off | 12 repos hand-wrote a `current_user` bridge (Pundit, PaperTrail, GraphQL context); issues #41, #47. Opt-in keeps the "no Warden by default" behavior and avoids devise-jwt's session-store class of bugs. |
-| D4 | **One major release: 1.0.0** — breaking changes, fixes and features ship together (no 0.3.x/0.4 interim) | Maintainer decision. Mitigation: `1.0.0.rc` + a thorough `UPGRADING.md` (66% of dependents are on 0.1.3). |
+| D4 | **One major release: 1.0.0** — breaking changes, fixes and features ship together (no 0.3.x/0.4 interim) | Maintainer decision. Mitigation: a thorough `UPGRADING.md`; the maintainer chose to skip a release candidate (2026-12-21) (66% of dependents are on 0.1.3). |
 | D5 | Docs stay **in-repo markdown** (single source of truth) + `AGENTS.md` + `llms.txt` / `llms-full.txt`, Diátaxis structure | No extra build pipeline; agent-friendly by construction. Doorkeeper already ships AGENTS.md; no Devise-token competitor ships llms.txt from its repo. |
 | D6 | Out of scope: JWT (#18), Mongoid (#39), built-in 2FA/OTP (#53 → hook + recipe), OAuth provider | Focus: opaque, revocable, DB-backed tokens on ActiveRecord. Doorkeeper/rodauth own the broader space. |
 
@@ -89,7 +89,7 @@ Ordered so each step is a reviewable PR on green CI. ⚠️ = breaking (must app
 
 17. **Docs overhaul** (D5): fix the drift found in the analysis (README error example, "never cached at boot" claim, `extending.md` base-model claim, outdated `development.md`); restructure into tutorial / how-to recipes / reference / explanation; `AGENTS.md` (+ `CLAUDE.md` pointing to it), `llms.txt`, `llms-full.txt`; recipes: Pundit, GraphQL, ActionCable, React SPA, mobile client, OmniAuth → token, rack-attack, 2FA hook; migration guides from devise_token_auth and devise-jwt; `UPGRADING.md` (0.x → 1.0).
 18. **Community health**: `CONTRIBUTING.md`, `SECURITY.md`, issue/PR templates, GitHub Release for v0.3.1, issue replies (#18, #39, #52, #53 — drafts reviewed by the maintainer before posting).
-19. **Release**: `1.0.0.rc1` → feedback window → `1.0.0`; afterwards a predictable release cadence so nobody needs to track `main`.
+19. **Release**: `1.0.0`, directly; afterwards a predictable release cadence so nobody needs to track `main`.
 
 ## Done
 
@@ -110,4 +110,5 @@ Ordered so each step is a reviewable PR on green CI. ⚠️ = breaking (must app
 - M4-16 JSON password reset & confirmation endpoints — #74
 - SEC-13 (found during M5 docs work) Sign up requires `:registerable` — #75
 - M5-17 Docs overhaul: Diátaxis structure, tutorial, 10 how-to guides, AGENTS.md, llms.txt / llms-full.txt + doc guard specs, drift fixes — #76
-- M5-18 Community health files (CONTRIBUTING, SECURITY, templates) — this PR. Pending for the release discussion: GitHub Release for v0.3.1, issue replies (#18, #39, #52, #53), branch-protection check names
+- M5-18 Community health files (CONTRIBUTING, SECURITY, templates) — #77. GitHub Release for v0.3.1 published and branch-protection check names updated on 2026-12-21; issue replies (#18, #39, #52, #53) follow the 1.0.0 publish
+- Pre-release check on PostgreSQL 17 and MySQL 8.4 (full suite + 0.3.1 upgrade); made `HashDeviseApiTokens` atomic on MySQL — #79
